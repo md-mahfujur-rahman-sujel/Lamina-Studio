@@ -1,0 +1,32 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+
+# Android / Gradle / Kotlin (machine-specific or generated)
+local.properties
+.gradle/
+.kotlin/
+.idea/
+*.iml
+.cxx/
+*.apk
+*.aab
+*.hprof
+
+# Signing material: never commit
+*.jks
+*.keystore
+*.p12
+keystore.properties
+
+# Local marketplace dev data
+.lamina-marketplace-store/
+lamina-backend/storage/
+
+# Google AI Studio session artifacts (screenshots, chat state)
+.aistudio/

@@ -1,0 +1,63 @@
+server:
+  port: ${PORT:8080}
+
+spring:
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/lamina_marketplace}
+    username: ${DATABASE_USER:lamina}
+    password: ${DATABASE_PASSWORD:change_me_local_only}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 55MB
+  mail:
+    host: ${SMTP_HOST:localhost}
+    port: ${SMTP_PORT:587}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail.smtp.auth: ${SMTP_AUTH:true}
+      mail.smtp.starttls.enable: ${SMTP_STARTTLS:true}
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:lamina_dev_only}
+
+lamina:
+  security:
+    jwt-secret: ${LAMINA_JWT_SECRET:}
+    jwt-expiration-ms: 86400000
+  auth:
+    recovery:
+      enabled: ${LAMINA_RECOVERY_ENABLED:false}
+    reset-url: ${LAMINA_PASSWORD_RESET_URL:}
+    mail:
+      from: ${LAMINA_RECOVERY_FROM:}
+  storage:
+    root-dir: ${LAMINA_STORAGE_DIR:./storage}
+    max-package-bytes: 52428800
+    backend: ${LAMINA_STORAGE_BACKEND:filesystem}
+    minio:
+      endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+      access-key: ${MINIO_ACCESS_KEY:}
+      secret-key: ${MINIO_SECRET_KEY:}
+      bucket: ${MINIO_BUCKET:lamina-marketplace}
+  malware:
+    clamav:
+      enabled: ${LAMINA_CLAMAV_ENABLED:true}
+      host: ${CLAMD_HOST:127.0.0.1}
+      port: ${CLAMD_PORT:3310}
+      connect-timeout-ms: ${CLAMD_CONNECT_TIMEOUT_MS:2000}
+      read-timeout-ms: ${CLAMD_READ_TIMEOUT_MS:30000}
+  rate-limit:
+    enabled: ${LAMINA_RATE_LIMIT_ENABLED:true}
+    trusted-proxy-cidrs: ${TRUSTED_PROXY_CIDRS:}
+    redis:
+      enabled: ${LAMINA_REDIS_RATE_LIMIT_ENABLED:true}

@@ -1,0 +1,6 @@
+{
+  "name": "Lamina Studio",
+  "description": "Android root system theme studio for crafting seamless iOS and macOS aesthetics across phone, tablet, and desktop form factors.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
