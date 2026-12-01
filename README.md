@@ -2,6 +2,17 @@
 
 Lamina Studio is the existing React, TypeScript, and Vite theme authoring app in the Lamina ecosystem. It exports Standard Theme Package v2 archives for Lamina Android. The workspace also contains the native Android app and a separate Spring Boot marketplace backend.
 
+## Download
+
+| Platform | Download | File to choose |
+|---|---|---|
+| Android | [**Download APK**](https://github.com/md-mahfujur-rahman-sujel/Lamina-Studio/releases) | `app-debug.apk` |
+| Windows | [**Download installer**](https://github.com/md-mahfujur-rahman-sujel/Lamina-Studio/releases) | The Lamina Desktop `.msi` file |
+
+Open the release you want and select the file under **Assets**. If a file is not listed there, it has not been published yet.
+
+These are test builds. The APK is a debug build, and physical-device testing and release signing are not complete. The Windows installer has not been manually installed and tested. See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for details.
+
 ## Projects
 
 - `src/` and `server.ts` — Lamina Studio and its local marketplace development API.
