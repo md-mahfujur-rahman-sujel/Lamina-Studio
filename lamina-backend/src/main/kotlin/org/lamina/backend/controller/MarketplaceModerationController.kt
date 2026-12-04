@@ -36,7 +36,10 @@ import java.util.UUID
 import java.security.MessageDigest
 
 data class RootReviewDecision(val approve: Boolean, val note: String = "")
-data class ModerationReportDecision(val status: String, val resolutionNote: String)
+data class ModerationReportDecision(val status: String, val resolutionNote: String, val themeAction: String? = null)
+
+// Listing actions an administrator can attach when resolving an abuse report.
+private val THEME_ACTIONS = setOf("HOLD", "REVOKE_SECURITY", "RESTORE")
 data class CompatibilityReviewDecision(val approve: Boolean, val note: String)
 
 @RestController
@@ -282,9 +285,49 @@ class MarketplaceModerationController(
     ): ResponseEntity<Any> {
         val adminId = adminUserId(authorization) ?: return error(HttpStatus.FORBIDDEN, "Administrator authentication is required.")
         val report = reports.findById(reportId).orElse(null) ?: return error(HttpStatus.NOT_FOUND, "Report not found.")
+        if (report.status != "OPEN") return error(HttpStatus.CONFLICT, "This report was already handled.")
         val status = decision.status.trim().uppercase()
         if (status !in setOf("RESOLVED", "REJECTED") || decision.resolutionNote.isBlank() || decision.resolutionNote.length > 2_000) {
             return error(HttpStatus.BAD_REQUEST, "Choose RESOLVED or REJECTED and provide a resolution note of at most 2,000 characters.")
+        }
+        val themeAction = decision.themeAction?.trim()?.uppercase()?.takeIf { it.isNotEmpty() && it != "NONE" }
+        if (themeAction != null && (status != "RESOLVED" || themeAction !in THEME_ACTIONS)) {
+            return error(HttpStatus.BAD_REQUEST, "A listing action must be HOLD, REVOKE_SECURITY or RESTORE, and it only applies when resolving a report.")
+        }
+        val reportedTheme = if (themeAction == null) null else {
+            themes.findById(report.themeId).orElse(null)
+                ?: return error(HttpStatus.NOT_FOUND, "The reported theme no longer exists.")
+        }
+        if (reportedTheme != null && themeAction != null) {
+            val nextStatus = when (themeAction) {
+                "HOLD" -> {
+                    if (reportedTheme.moderationStatus in setOf(ModerationStatus.WITHDRAWN.name, ModerationStatus.REVOKED_SECURITY.name)) {
+                        return error(HttpStatus.CONFLICT, "This listing is already withdrawn or revoked, so it cannot be put on hold.")
+                    }
+                    ModerationStatus.UNDER_REVIEW
+                }
+                "REVOKE_SECURITY" -> ModerationStatus.REVOKED_SECURITY
+                else -> {
+                    if (reportedTheme.moderationStatus == ModerationStatus.WITHDRAWN.name) {
+                        return error(HttpStatus.CONFLICT, "The creator withdrew this listing, so a report decision cannot restore it.")
+                    }
+                    if (reportedTheme.requiresRoot && !reportedTheme.rootReviewApproved) {
+                        return error(HttpStatus.CONFLICT, "Root-capable listings need root review approval before they can be restored.")
+                    }
+                    ModerationStatus.PUBLISHED
+                }
+            }
+            reportedTheme.moderationStatus = nextStatus.name
+            reportedTheme.updatedAt = java.time.Instant.now()
+            themes.save(reportedTheme)
+            auditLog.save(
+                ModerationAuditEntity(
+                    actorUserId = adminId,
+                    actionType = "THEME_$themeAction",
+                    targetId = reportedTheme.id,
+                    resolutionNote = decision.resolutionNote.trim(),
+                ),
+            )
         }
         report.status = status
         report.resolutionNote = decision.resolutionNote.trim()
@@ -297,7 +340,7 @@ class MarketplaceModerationController(
                 resolutionNote = report.resolutionNote.orEmpty(),
             ),
         )
-        return ResponseEntity.ok(reportDto(report))
+        return ResponseEntity.ok(reportDto(report) + mapOf("themeModerationStatus" to reportedTheme?.moderationStatus))
     }
 
     private fun adminUserId(authorization: String?): UUID? = jwt.parseUserId(authorization)

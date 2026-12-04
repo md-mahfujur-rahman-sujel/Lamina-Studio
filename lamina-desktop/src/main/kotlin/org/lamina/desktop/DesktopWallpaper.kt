@@ -31,8 +31,16 @@ class DesktopWallpaperService(
     private val adapter: DesktopWallpaperAdapter = detectDesktopWallpaperAdapter(),
     private val profileFile: File = File(defaultDataDirectory(), "desktop-profile.properties"),
     private val backupDirectory: File = File(defaultDataDirectory(), "wallpaper-backups"),
+    /** Called with the wallpaper that is about to be replaced, so it can be kept. Failures never block applying. */
+    private val onBeforeReplace: (File) -> Unit = {},
 ) {
     fun capability(): DesktopCapability = adapter.capability()
+
+    /** The wallpaper file the operating system currently reports, or null when it cannot be read as a single image. */
+    fun currentWallpaperFile(): File? {
+        if (!adapter.capability().supported) return null
+        return adapter.captureCurrentWallpaper()?.imagePath?.let(::File)?.takeIf { it.isFile }
+    }
 
     fun applyWallpaper(image: File): Result<String> {
         if (!image.isFile) return Result.failure(IllegalArgumentException("Wallpaper image is unavailable."))
@@ -48,6 +56,7 @@ class DesktopWallpaperService(
         if (!backupDirectory.mkdirs() && !backupDirectory.isDirectory) {
             return Result.failure(IllegalStateException("Could not create wallpaper recovery storage."))
         }
+        runCatching { onBeforeReplace(previous) }
         val backupFile = File(backupDirectory, "previous-wallpaper.${previous.extension.ifBlank { "img" }}")
         runCatching { Files.copy(previous.toPath(), backupFile.toPath(), StandardCopyOption.REPLACE_EXISTING) }
             .getOrElse { return Result.failure(IllegalStateException("Could not back up the current wallpaper: ${it.message}")) }

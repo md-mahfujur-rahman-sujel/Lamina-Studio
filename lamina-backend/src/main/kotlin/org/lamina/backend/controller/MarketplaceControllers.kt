@@ -79,11 +79,21 @@ class MarketplaceV1Controller(
     ): ResponseEntity<Map<String, Any>> {
         val caller = jwtService.parseUserId(authorization)
             ?: return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(mapOf("error" to "Authentication required."))
-        if (themes.findById(themeId).orElse(null) == null) {
+        val theme = themes.findById(themeId).orElse(null)
+        if (theme == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf("error" to "Theme not found."))
         }
         val reportType = req.reportType.trim().uppercase()
-        val allowedTypes = setOf("MALWARE_SUSPECT", "COPYRIGHT", "MISLEADING", "BROKEN_PACKAGE", "OTHER")
+        val allowedTypes = setOf(
+            "MALWARE_SUSPECT",
+            "COPYRIGHT",
+            "COPYRIGHT_INFRINGEMENT",
+            "MISLEADING",
+            "MISLEADING_COMPATIBILITY",
+            "SUSPICIOUS_CREATOR",
+            "BROKEN_PACKAGE",
+            "OTHER",
+        )
         if (reportType !in allowedTypes || req.details.isBlank() || req.details.length > 4_000) {
             return ResponseEntity.badRequest().body(mapOf("error" to "Report type or details are invalid."))
         }
@@ -98,8 +108,9 @@ class MarketplaceV1Controller(
                 "reportId" to saved.id.toString(),
                 "themeId" to themeId.toString(),
                 "reporterId" to caller.toString(),
-                "reportType" to req.reportType,
+                "reportType" to reportType,
                 "status" to ModerationStatus.UNDER_REVIEW.name,
+                "moderationStatus" to theme.moderationStatus,
             ),
         )
     }

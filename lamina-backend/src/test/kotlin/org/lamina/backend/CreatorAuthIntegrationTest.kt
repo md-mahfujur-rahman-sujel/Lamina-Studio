@@ -40,6 +40,7 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Primary
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Import
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
@@ -520,6 +521,7 @@ class CreatorAuthIntegrationTest @Autowired constructor(
                 .content(body),
         ).andExpect(status().isAccepted)
             .andExpect(jsonPath("$.status").value("UNDER_REVIEW"))
+            .andExpect(jsonPath("$.moderationStatus").value("PUBLISHED"))
         assertEquals(1, moderationReports.count())
         mockMvc.perform(
             post("/api/v1/themes/${theme.id}/report")
@@ -540,6 +542,48 @@ class CreatorAuthIntegrationTest @Autowired constructor(
         ).andExpect(status().isOk)
             .andExpect(jsonPath("$.status").value("RESOLVED"))
         assertEquals(1, moderationAudit.count())
+    }
+
+    @Test
+    fun `resolving a report with a listing action revokes the theme and creators cannot undo it`() {
+        val reporterToken = registerCreatorAndGetToken()
+        val (theme) = createTheme()
+        mockMvc.perform(
+            post("/api/v1/themes/${theme.id}/report")
+                .header("Authorization", "Bearer $reporterToken")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"reportType":"SUSPICIOUS_CREATOR","details":"Package behaves differently from its listing"}"""),
+        ).andExpect(status().isAccepted)
+        val admin = users.save(
+            UserEntity(email = "takedown-moderator@example.com", passwordHash = passwordEncoder.encode("test-password"), displayName = "Takedown Moderator", role = "ADMIN"),
+        )
+        val adminToken = jwt.issueToken(admin.id, admin.email, admin.role)
+        val reportId = moderationReports.findAll().single().id
+
+        mockMvc.perform(
+            patch("/api/v1/admin/reports/$reportId")
+                .header("Authorization", "Bearer $adminToken")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"status":"REJECTED","resolutionNote":"No action needed.","themeAction":"HOLD"}"""),
+        ).andExpect(status().isBadRequest)
+        assertEquals("PUBLISHED", themes.findById(theme.id).orElseThrow().moderationStatus)
+
+        mockMvc.perform(
+            patch("/api/v1/admin/reports/$reportId")
+                .header("Authorization", "Bearer $adminToken")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"status":"RESOLVED","resolutionNote":"Confirmed unsafe payload.","themeAction":"REVOKE_SECURITY"}"""),
+        ).andExpect(status().isOk)
+            .andExpect(jsonPath("$.themeModerationStatus").value("REVOKED_SECURITY"))
+        assertEquals("REVOKED_SECURITY", themes.findById(theme.id).orElseThrow().moderationStatus)
+        assertEquals(2, moderationAudit.count())
+
+        val owner = users.findById(theme.creatorId).orElseThrow()
+        val ownerToken = jwt.issueToken(owner.id, owner.email, owner.role)
+        mockMvc.perform(
+            delete("/api/v1/themes/${theme.id}").header("Authorization", "Bearer $ownerToken"),
+        ).andExpect(status().isConflict)
+        assertEquals("REVOKED_SECURITY", themes.findById(theme.id).orElseThrow().moderationStatus)
     }
 
     @Test

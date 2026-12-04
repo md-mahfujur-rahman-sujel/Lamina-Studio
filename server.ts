@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -176,7 +177,10 @@ function verifyPayloadEcdsa(
 
 function persistStore(store: MarketplaceStore): void {
   fs.mkdirSync(STORAGE_DIR, { recursive: true });
-  fs.writeFileSync(STORE_PATH, JSON.stringify(store), 'utf8');
+  // Write to a temp file first, then rename, so a crash mid-write cannot corrupt the store.
+  const tmpPath = `${STORE_PATH}.tmp`;
+  fs.writeFileSync(tmpPath, JSON.stringify(store), 'utf8');
+  fs.renameSync(tmpPath, STORE_PATH);
 }
 
 async function createSeedStore(): Promise<MarketplaceStore> {
@@ -348,7 +352,12 @@ async function loadOrSeedStore(): Promise<MarketplaceStore> {
         return parsed;
       }
     } catch {
-      // Fall through to clean re-seed if corrupted
+      // Keep a copy of the unreadable store so data can be recovered before re-seeding.
+      try {
+        fs.copyFileSync(STORE_PATH, `${STORE_PATH}.corrupt-${Date.now()}`);
+      } catch {
+        // Best effort only.
+      }
     }
   }
   return createSeedStore();
@@ -718,7 +727,7 @@ async function startServer() {
       query: q,
       categorySlug: category,
       sort,
-      includeUnpublished: Boolean(creatorFilter),
+      includeUnpublished: false,
     });
 
     res.json({ themes: filtered, total: filtered.length });
@@ -1223,7 +1232,7 @@ async function startServer() {
   });
 
   // Mount Vite middleware in development, static dist in production
-  if (process.env.NODE_ENV === 'production') {
+  if (process.env.NODE_ENV === 'production' || process.argv.includes('--production')) {
     const distPath = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distPath));
     app.get('*', (_req, res) => {

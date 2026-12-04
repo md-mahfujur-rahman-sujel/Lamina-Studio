@@ -27,7 +27,6 @@ import {
   rotateSigningKey,
   sanitizePackageSlug,
   updateCreatorProfile,
-  updateMarketplaceListing,
   withdrawMarketplaceTheme,
 } from '../engine/marketplaceClient';
 import {
@@ -70,6 +69,9 @@ export const CreatorAccountPanel: React.FC<CreatorAccountPanelProps> = ({
   const [handle, setHandle] = useState('');
   const [bio, setBio] = useState('');
   const [portfolioUrl, setPortfolioUrl] = useState('');
+  // Profile editor state: null means "untouched", so an emptied field can still be saved.
+  const [profileBio, setProfileBio] = useState<string | null>(null);
+  const [profilePortfolioUrl, setProfilePortfolioUrl] = useState<string | null>(null);
 
   const builtInPresetIds = useMemo(
     () => new Set(BUILT_IN_PRESETS.map((p) => p.config.id)),
@@ -133,7 +135,7 @@ export const CreatorAccountPanel: React.FC<CreatorAccountPanelProps> = ({
           bio,
           portfolioUrl,
         });
-        setNotice('Creator account registered. Generate a local publisher key before publishing signed packages.');
+        setNotice('Creator account registered. If no publisher key is listed in your portal, use Rotate Key to create one before publishing signed packages.');
       } else {
         await loginCreatorAccount({ email, password });
         setNotice('Signed in cleanly. Session token stored in JS memory only.');
@@ -269,22 +271,6 @@ export const CreatorAccountPanel: React.FC<CreatorAccountPanelProps> = ({
     }
   };
 
-  const handleQuickBumpDescription = async (item: MarketplaceThemeSummary) => {
-    setBusy(true);
-    setError(null);
-    try {
-      await updateMarketplaceListing(item.themeId, {
-        description: `${item.summary} (Verified Creator Update)`,
-      });
-      setNotice(`Updated listing metadata for "${item.name}".`);
-      await onAuthUpdated();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Update failed.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handleUpdateBio = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentUser) return;
@@ -292,11 +278,13 @@ export const CreatorAccountPanel: React.FC<CreatorAccountPanelProps> = ({
     setError(null);
     try {
       await updateCreatorProfile({
-        bio: bio || currentUser.bio,
-        portfolioUrl: portfolioUrl || currentUser.portfolioUrl,
+        bio: profileBio ?? currentUser.bio,
+        portfolioUrl: profilePortfolioUrl ?? currentUser.portfolioUrl,
       });
       setNotice('Updated creator profile details.');
       await onAuthUpdated();
+      setProfileBio(null);
+      setProfilePortfolioUrl(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Profile update failed.');
     } finally {
@@ -444,7 +432,7 @@ export const CreatorAccountPanel: React.FC<CreatorAccountPanelProps> = ({
             {busy
               ? 'Processing…'
               : authMode === 'register'
-                ? 'Create Creator Account & Provision Signing Key'
+                ? 'Create Creator Account'
                 : authMode === 'login'
                   ? 'Sign In to Creator Portal'
                   : authMode === 'forgot'
@@ -704,15 +692,15 @@ export const CreatorAccountPanel: React.FC<CreatorAccountPanelProps> = ({
             </div>
             <input
               type="text"
-              value={bio || currentUser.bio}
-              onChange={(e) => setBio(e.target.value)}
+              value={profileBio ?? currentUser.bio}
+              onChange={(e) => setProfileBio(e.target.value)}
               placeholder="Creator bio"
               className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-lg"
             />
             <input
               type="url"
-              value={portfolioUrl || currentUser.portfolioUrl}
-              onChange={(e) => setPortfolioUrl(e.target.value)}
+              value={profilePortfolioUrl ?? currentUser.portfolioUrl}
+              onChange={(e) => setProfilePortfolioUrl(e.target.value)}
               placeholder="https://portfolio.example"
               className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-lg"
             />
@@ -756,14 +744,6 @@ export const CreatorAccountPanel: React.FC<CreatorAccountPanelProps> = ({
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void handleQuickBumpDescription(t)}
-                    disabled={busy}
-                    className="px-2.5 py-1.5 text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md font-medium cursor-pointer"
-                  >
-                    Mark Verified Update
-                  </button>
                   {t.moderationStatus !== 'WITHDRAWN' && (
                     <button
                       type="button"

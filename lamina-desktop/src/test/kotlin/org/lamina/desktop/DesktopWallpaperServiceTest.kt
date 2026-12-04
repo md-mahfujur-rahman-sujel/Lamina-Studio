@@ -52,6 +52,41 @@ class DesktopWallpaperServiceTest {
         assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("previous wallpaper was restored"))
     }
 
+    @Test
+    fun `the replaced wallpaper is handed to onBeforeReplace before it changes`() {
+        val directory = temp.newFolder("keep-previous")
+        val before = File(directory, "before.png").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val selected = File(directory, "selected.png").apply { writeBytes(byteArrayOf(4, 5, 6)) }
+        val adapter = FakeWallpaperAdapter(before)
+        val seen = mutableListOf<List<Byte>>()
+        val service = DesktopWallpaperService(
+            adapter,
+            File(directory, "profile.properties"),
+            File(directory, "backups"),
+            onBeforeReplace = { previous -> seen += previous.readBytes().toList(); assertFalse(adapter.applied) },
+        )
+
+        assertTrue(service.applyWallpaper(selected).isSuccess)
+        assertEquals(listOf(listOf<Byte>(1, 2, 3)), seen)
+    }
+
+    @Test
+    fun `a failing onBeforeReplace never blocks applying the wallpaper`() {
+        val directory = temp.newFolder("keep-previous-fails")
+        val before = File(directory, "before.png").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val selected = File(directory, "selected.png").apply { writeBytes(byteArrayOf(4, 5, 6)) }
+        val adapter = FakeWallpaperAdapter(before)
+        val service = DesktopWallpaperService(
+            adapter,
+            File(directory, "profile.properties"),
+            File(directory, "backups"),
+            onBeforeReplace = { error("disk full") },
+        )
+
+        assertTrue(service.applyWallpaper(selected).isSuccess)
+        assertTrue(adapter.applied)
+    }
+
     private class FakeWallpaperAdapter(var current: File) : DesktopWallpaperAdapter {
         var applied = false
         override fun capability() = DesktopCapability(true, "test adapter")

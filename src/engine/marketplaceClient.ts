@@ -52,7 +52,7 @@ const marketplaceApiBaseUrl = (import.meta.env?.VITE_MARKETPLACE_API_BASE_URL ??
   .trim()
   .replace(/\/+$/, '');
 
-function marketplaceUrl(path: string): string {
+export function marketplaceUrl(path: string): string {
   if (/^https?:\/\//i.test(path)) return path;
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
   return marketplaceApiBaseUrl ? `${marketplaceApiBaseUrl}${normalizedPath}` : normalizedPath;
@@ -750,13 +750,16 @@ export async function reviewAdminRootTheme(themeId: string, approve: boolean, no
   });
 }
 
+export type ModerationThemeAction = 'NONE' | 'HOLD' | 'REVOKE_SECURITY' | 'RESTORE';
+
 export async function resolveAdminModerationReport(
   reportId: string,
   status: 'RESOLVED' | 'REJECTED',
-  resolutionNote: string
+  resolutionNote: string,
+  themeAction?: ModerationThemeAction
 ): Promise<void> {
   await apiJson(`/api/v1/admin/reports/${encodeURIComponent(reportId)}`, {
     method: 'PATCH',
-    body: JSON.stringify({ status, resolutionNote }),
+    body: JSON.stringify({ status, resolutionNote, themeAction }),
   });
 }

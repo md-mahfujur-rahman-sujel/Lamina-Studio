@@ -202,6 +202,31 @@ fun rememberLaminaMotionProfile(
     )
 }
 
+/**
+ * Press feedback for tappable surfaces: the surface dips under the finger and springs back on
+ * release. Reduced motion disables it entirely.
+ */
+@Composable
+fun Modifier.laminaPressScale(
+    pressed: Boolean,
+    profile: LaminaMotionProfile,
+    pressedScale: Float = 0.93f,
+): Modifier {
+    if (profile.reducedMotion) return this
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = spring(
+            dampingRatio = if (pressed) Spring.DampingRatioNoBouncy else 0.62f,
+            stiffness = if (pressed) 900f else 420f,
+        ),
+        label = "laminaPressScale",
+    )
+    return this.graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
+
 @Composable
 fun Modifier.laminaInteractiveScale(
     isSelectedOrPressed: Boolean,

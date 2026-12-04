@@ -103,6 +103,10 @@ class ThemePublishingController(
             return error(HttpStatus.CONFLICT, "This listing is withdrawn or revoked and cannot be republished under the same identifier.")
         }
 
+        // An administrator hold on a non-root listing must survive a new version upload.
+        val heldByAdmin = existing != null && !existing.requiresRoot &&
+            existing.moderationStatus == ModerationStatus.UNDER_REVIEW.name
+
         val versionNumber = scan.version!!
         if (existing != null && versions.existsByThemeIdAndVersion(existing.id, versionNumber)) {
             return error(HttpStatus.CONFLICT, "Theme version $versionNumber is already published.")
@@ -147,7 +151,7 @@ class ThemePublishingController(
             priceCents = 0
             requiresRoot = scan.requiresRoot
             updatedAt = now
-            moderationStatus = if (scan.requiresRoot) ModerationStatus.UNDER_REVIEW.name else ModerationStatus.PUBLISHED.name
+            moderationStatus = if (scan.requiresRoot || heldByAdmin) ModerationStatus.UNDER_REVIEW.name else ModerationStatus.PUBLISHED.name
         } ?: MarketplaceThemeEntity(
             packageId = scan.packageId!!,
             creatorId = userId,

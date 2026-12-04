@@ -3,6 +3,12 @@ package org.lamina.android.ui
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesomeMosaic
@@ -199,6 +205,17 @@ fun LaminaNavHost(
             navController = navController,
             startDestination = startDestination,
             modifier = Modifier.padding(innerPadding),
+            // Fade-through: the incoming screen settles in slightly after the outgoing one clears.
+            enterTransition = {
+                fadeIn(tween(240, delayMillis = 70, easing = LinearOutSlowInEasing)) +
+                    scaleIn(tween(300, easing = FastOutSlowInEasing), initialScale = 0.97f)
+            },
+            exitTransition = { fadeOut(tween(110, easing = FastOutSlowInEasing)) },
+            popEnterTransition = {
+                fadeIn(tween(240, delayMillis = 70, easing = LinearOutSlowInEasing)) +
+                    scaleIn(tween(300, easing = FastOutSlowInEasing), initialScale = 0.97f)
+            },
+            popExitTransition = { fadeOut(tween(110, easing = FastOutSlowInEasing)) },
         ) {
             composable(LaminaRoutes.WELCOME) {
                 WelcomeScreen(

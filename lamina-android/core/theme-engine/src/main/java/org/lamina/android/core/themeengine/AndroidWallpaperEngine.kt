@@ -7,6 +7,10 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.RectF
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.ParcelFileDescriptor
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -37,7 +41,28 @@ sealed class WallpaperApplyOutcome {
     ) : WallpaperApplyOutcome()
 }
 
+/** Outcome of asking Android for the wallpaper that is currently set. */
+sealed class CurrentWallpaperReadResult {
+    /** The current wallpaper image was copied to [file]. */
+    data class Read(val file: File) : CurrentWallpaperReadResult()
+
+    /** Android 12 and below: the user must first grant the storage permission. */
+    data object NeedsPermission : CurrentWallpaperReadResult()
+
+    /** Android blocks apps from reading the wallpaper here; ask the user to pick the image instead. */
+    data class UsePicker(val reason: String) : CurrentWallpaperReadResult()
+
+    data class Unavailable(val reason: String) : CurrentWallpaperReadResult()
+}
+
 interface WallpaperPlatformGateway {
+    /**
+     * Copies the currently set static wallpaper into [dest] when Android allows it. Never requests permissions
+     * itself and never changes the wallpaper.
+     */
+    suspend fun readCurrentWallpaper(target: WallpaperApplyTarget, dest: File): CurrentWallpaperReadResult =
+        CurrentWallpaperReadResult.Unavailable("Reading the current wallpaper is not supported here.")
+
     suspend fun applyWallpaperFile(
         file: File?,
         target: WallpaperApplyTarget,
@@ -108,6 +133,42 @@ class AndroidWallpaperEngine @Inject constructor(
                 )
             }.getOrElse { err ->
                 WallpaperApplyOutcome.Failed("WallpaperManager rejected update: ${err.message ?: "Permission or OS restriction"}")
+            }
+        }
+    }
+
+    override suspend fun readCurrentWallpaper(target: WallpaperApplyTarget, dest: File): CurrentWallpaperReadResult {
+        // Android 13 returns the default wallpaper and Android 14+ always throws a SecurityException for apps
+        // without the broad all-files permission, which Lamina deliberately does not request.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return CurrentWallpaperReadResult.UsePicker(
+                "Android 13 and newer do not let apps read your wallpaper. Choose your current wallpaper image (for example from Photos or a screenshot) and Lamina will save it.",
+            )
+        }
+        if (context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            return CurrentWallpaperReadResult.NeedsPermission
+        }
+        return withContext(Dispatchers.IO) {
+            try {
+                val manager = WallpaperManager.getInstance(context)
+                if (manager.wallpaperInfo != null) {
+                    return@withContext CurrentWallpaperReadResult.Unavailable(
+                        "Your current wallpaper is a live wallpaper, which cannot be saved as an image.",
+                    )
+                }
+                val flag = if (target == WallpaperApplyTarget.LOCK) WallpaperManager.FLAG_LOCK else WallpaperManager.FLAG_SYSTEM
+                val descriptor: ParcelFileDescriptor = manager.getWallpaperFile(flag)
+                    ?: return@withContext CurrentWallpaperReadResult.Unavailable(
+                        "Android did not provide an image for your current wallpaper (it may be the system default).",
+                    )
+                ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input ->
+                    dest.outputStream().use { output -> input.copyTo(output) }
+                }
+                CurrentWallpaperReadResult.Read(dest)
+            } catch (e: SecurityException) {
+                CurrentWallpaperReadResult.NeedsPermission
+            } catch (e: Exception) {
+                CurrentWallpaperReadResult.Unavailable("Could not read the current wallpaper: ${e.message ?: "OS error"}")
             }
         }
     }

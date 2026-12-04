@@ -409,7 +409,7 @@ class DesktopFavoriteWallpaperService(
 
 private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
 
-private fun sha256Hex(file: File): String {
+internal fun sha256Hex(file: File): String {
     val digest = MessageDigest.getInstance("SHA-256")
     file.inputStream().buffered().use { stream ->
         val buffer = ByteArray(64 * 1024)

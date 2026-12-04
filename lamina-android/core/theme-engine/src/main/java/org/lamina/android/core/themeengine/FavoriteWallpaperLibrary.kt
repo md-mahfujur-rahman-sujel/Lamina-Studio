@@ -13,7 +13,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.io.FilterInputStream
 import java.io.InputStream
+import java.io.OutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -44,9 +49,12 @@ private data class FavoriteWallpaperIndex(
     val items: List<FavoriteWallpaper> = emptyList(),
 )
 
+data class FavoriteWallpaperZipImportSummary(val saved: Int, val skipped: Int, val firstProblem: String?)
+
 sealed class FavoriteWallpaperImportResult {
     data class Saved(val wallpaper: FavoriteWallpaper) : FavoriteWallpaperImportResult()
-    data class Rejected(val reason: String) : FavoriteWallpaperImportResult()
+    /** [isDuplicate] is true when an identical image (same SHA-256) is already in the library. */
+    data class Rejected(val reason: String, val isDuplicate: Boolean = false) : FavoriteWallpaperImportResult()
 }
 
 /**
@@ -96,6 +104,56 @@ class FavoriteWallpaperLibrary(
                 }
             }
         }
+
+    /** Writes every favorite into a ZIP (original image bytes). Returns how many were written. */
+    suspend fun exportAll(output: OutputStream): Int = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            loadLocked(force = false)
+            var count = 0
+            ZipOutputStream(output.buffered()).use { zip ->
+                state.value.forEach { wallpaper ->
+                    val file = resolveFile(wallpaper) ?: return@forEach
+                    zip.putNextEntry(ZipEntry(wallpaper.fileName))
+                    file.inputStream().use { it.copyTo(zip) }
+                    zip.closeEntry()
+                    count++
+                }
+            }
+            count
+        }
+    }
+
+    /**
+     * Imports images from a ZIP made by [exportAll] (or any ZIP of JPEG/PNG/WebP files). Every entry goes through
+     * the same validation as a normal upload (content sniffing, size/dimension limits, SHA-256 de-duplication);
+     * entry names are only used for display and are never used as paths.
+     */
+    suspend fun importZip(input: InputStream): FavoriteWallpaperZipImportSummary = withContext(Dispatchers.IO) {
+        var saved = 0
+        var skipped = 0
+        var firstProblem: String? = null
+        var entries = 0
+        ZipInputStream(input.buffered()).use { zip ->
+            while (entries < MAX_ZIP_ENTRIES) {
+                val entry = zip.nextEntry ?: break
+                entries++
+                if (entry.isDirectory) continue
+                val shield = object : FilterInputStream(zip) {
+                    override fun close() = Unit // keep the ZIP stream open for the next entry
+                }
+                val name = entry.name.substringAfterLast('/').substringAfterLast('\\')
+                when (val result = importFrom(shield, name)) {
+                    is FavoriteWallpaperImportResult.Saved -> saved++
+                    is FavoriteWallpaperImportResult.Rejected -> {
+                        skipped++
+                        if (firstProblem == null) firstProblem = result.reason
+                    }
+                }
+                zip.closeEntry()
+            }
+        }
+        FavoriteWallpaperZipImportSummary(saved, skipped, firstProblem)
+    }
 
     /** Returns the stored file only if it is a regular file confined to the favorites directory. */
     fun resolveFile(wallpaper: FavoriteWallpaper): File? {
@@ -195,7 +253,7 @@ class FavoriteWallpaperLibrary(
 
             val sha = digest.digest().joinToString("") { "%02x".format(it) }
             state.value.firstOrNull { it.sha256Hex == sha }?.let {
-                return FavoriteWallpaperImportResult.Rejected("\"${it.displayName}\" is already in your favorites.")
+                return FavoriteWallpaperImportResult.Rejected("\"${it.displayName}\" is already in your favorites.", isDuplicate = true)
             }
 
             val finalName = "$id.$ext"
@@ -320,6 +378,7 @@ class FavoriteWallpaperLibrary(
         const val DIR_NAME = "favorite_wallpapers"
         const val DEFAULT_MAX_BYTES = 25L * 1024 * 1024
         const val MAX_FAVORITES = 100
+        const val MAX_ZIP_ENTRIES = 200
         const val MAX_DIMENSION_PX = 16_384
         const val MAX_PIXELS = 100_000_000L
         private const val HEADER_BYTES = 16

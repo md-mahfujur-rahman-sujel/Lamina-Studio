@@ -6,6 +6,7 @@ import {
   reviewAdminCompatibilitySubmission,
   reviewAdminRootTheme,
   type AdminReviewQueues,
+  type ModerationThemeAction,
 } from '../engine/marketplaceClient';
 
 const emptyQueues: AdminReviewQueues = { compatibility: [], root: [], reports: [], malware: [] };
@@ -15,6 +16,7 @@ export const MarketplaceAdminPanel: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [note, setNote] = useState('Reviewed against submitted evidence.');
+  const [listingActions, setListingActions] = useState<Record<string, ModerationThemeAction>>({});
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -131,8 +133,19 @@ export const MarketplaceAdminPanel: React.FC = () => {
               <p className="mt-1 text-xs text-slate-500">Theme {item.themeId} · {new Date(item.createdAt).toLocaleString()}</p>
               <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">{item.details}</p>
             </div>
-            <div className="flex gap-2">
-              <button disabled={busyId === item.reportId} onClick={() => void act(item.reportId, () => resolveAdminModerationReport(item.reportId, 'RESOLVED', note))} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-medium text-white disabled:opacity-50">Resolve</button>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Listing action when resolving"
+                value={listingActions[item.reportId] ?? 'NONE'}
+                onChange={(event) => setListingActions((current) => ({ ...current, [item.reportId]: event.target.value as ModerationThemeAction }))}
+                className="rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs text-slate-700"
+              >
+                <option value="NONE">Leave listing as is</option>
+                <option value="HOLD">Hold listing for review</option>
+                <option value="REVOKE_SECURITY">Revoke for security</option>
+                <option value="RESTORE">Restore listing</option>
+              </select>
+              <button disabled={busyId === item.reportId} onClick={() => void act(item.reportId, () => resolveAdminModerationReport(item.reportId, 'RESOLVED', note, listingActions[item.reportId]))} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-medium text-white disabled:opacity-50">Resolve</button>
               <button disabled={busyId === item.reportId} onClick={() => void act(item.reportId, () => resolveAdminModerationReport(item.reportId, 'REJECTED', note))} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 disabled:opacity-50">Reject</button>
             </div>
           </article>

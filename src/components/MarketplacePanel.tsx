@@ -23,6 +23,7 @@ import {
   downloadAndVerifyMarketplaceTheme,
   fetchMarketplaceCatalog,
   fetchMarketplaceDetail,
+  marketplaceUrl,
   rateMarketplaceTheme,
   reportMarketplaceTheme,
   submitDeviceCompatibilityReport,
@@ -195,6 +196,10 @@ export const MarketplacePanel: React.FC<MarketplacePanelProps> = ({
       setError('Sign in at the Creator Portal to submit device test reports.');
       return;
     }
+    if (testFeatures.length === 0) {
+      setError('Select at least one feature you tested before submitting evidence.');
+      return;
+    }
     setError(null);
     try {
       const res = await submitDeviceCompatibilityReport(detail.summary.themeId, {
@@ -236,7 +241,7 @@ export const MarketplacePanel: React.FC<MarketplacePanelProps> = ({
       });
       setReportDetails('');
       setStatusNotice(
-        `Moderation report recorded. Package status moved to ${res.moderationStatus}.`
+        `Moderation report submitted for administrator review. Current package status: ${res.moderationStatus}.`
       );
       await loadCatalog();
       setDetail(await fetchMarketplaceDetail(detail.summary.themeId));
@@ -599,7 +604,7 @@ export const MarketplacePanel: React.FC<MarketplacePanelProps> = ({
                   </button>
                   {detail.versions[0] && (
                     <a
-                      href={detail.versions[0].archiveUrl}
+                      href={marketplaceUrl(detail.versions[0].archiveUrl)}
                       className="inline-flex items-center justify-center py-2.5 px-3 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg transition-colors"
                     >
                       Download .zip
@@ -664,6 +669,7 @@ export const MarketplacePanel: React.FC<MarketplacePanelProps> = ({
                       value={testManufacturer}
                       onChange={(e) => setTestManufacturer(e.target.value)}
                       placeholder="Manufacturer"
+                      required
                       className="px-2.5 py-1.5 border border-slate-200 rounded text-xs"
                     />
                     <input
@@ -671,6 +677,7 @@ export const MarketplacePanel: React.FC<MarketplacePanelProps> = ({
                       value={testModel}
                       onChange={(e) => setTestModel(e.target.value)}
                       placeholder="Device Model"
+                      required
                       className="px-2.5 py-1.5 border border-slate-200 rounded text-xs"
                     />
                     <input

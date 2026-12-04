@@ -99,6 +99,9 @@ class MarketplaceCreatorActionsController(
         val userId = jwt.parseUserId(authorization) ?: return error(HttpStatus.UNAUTHORIZED, "Authentication required.")
         val theme = themes.findById(themeId).orElse(null) ?: return error(HttpStatus.NOT_FOUND, "Theme not found.")
         if (theme.creatorId != userId) return error(HttpStatus.FORBIDDEN, "Only the listing creator can withdraw it.")
+        if (theme.moderationStatus == ModerationStatus.REVOKED_SECURITY.name) {
+            return error(HttpStatus.CONFLICT, "This listing was revoked for security reasons and cannot be withdrawn.")
+        }
         theme.moderationStatus = ModerationStatus.WITHDRAWN.name
         theme.updatedAt = java.time.Instant.now()
         themes.save(theme)

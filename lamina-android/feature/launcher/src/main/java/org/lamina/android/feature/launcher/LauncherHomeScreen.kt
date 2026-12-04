@@ -7,10 +7,16 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -23,12 +29,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -56,6 +64,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -63,6 +72,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -72,6 +82,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -84,9 +96,12 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -98,6 +113,7 @@ import org.lamina.android.core.designsystem.AmberWarning
 import org.lamina.android.core.designsystem.LaminaMotionEngine
 import org.lamina.android.core.designsystem.LaminaVisualTokens
 import org.lamina.android.core.designsystem.laminaBackdropBlur
+import org.lamina.android.core.designsystem.laminaPressScale
 import org.lamina.android.core.designsystem.rememberLaminaMotionProfile
 import org.lamina.android.core.designsystem.rememberLaminaVisualTokens
 import org.lamina.android.core.model.InstalledTheme
@@ -196,42 +212,57 @@ fun LauncherHomeScreen(
     }
 
     var rootTopLeft by remember { mutableStateOf(Offset.Zero) }
+    var rootSizePx by remember { mutableStateOf(IntSize.Zero) }
     val pageSlotBounds = remember { mutableStateMapOf<String, Rect>() }
     val dockSlotBounds = remember { mutableStateMapOf<Int, Rect>() }
     var dockAreaBounds by remember { mutableStateOf<Rect?>(null) }
     var dragSession by remember { mutableStateOf<ActiveDragSession?>(null) }
+    // Pointer position lives in its own state and is only read in layout/derived scopes,
+    // so moving a finger never recomposes the whole home screen.
+    var dragPointerRoot by remember { mutableStateOf(Offset.Zero) }
 
-    val hoveredPageTarget: Pair<Int, String>? = remember(dragSession, pageSlotBounds.toMap()) {
-        val session = dragSession ?: return@remember null
-        val curPage = pagerState.currentPage
-        pageSlotBounds.entries.firstOrNull { (key, rect) ->
-            val parts = key.split(":", limit = 3)
-            val pIdx = parts.getOrNull(1)?.toIntOrNull()
-            val itemId = parts.getOrNull(2)
-            pIdx == curPage && itemId != null && itemId != session.item.itemId && rect.contains(session.pointerRootPos)
-        }?.let { (key, _) ->
-            val parts = key.split(":", limit = 3)
-            parts[1].toInt() to parts[2]
+    // derivedStateOf: readers only recompose when the hovered target actually changes.
+    val hoveredPageTarget: Pair<Int, String>? by remember {
+        derivedStateOf<Pair<Int, String>?> {
+            val session = dragSession ?: return@derivedStateOf null
+            val pointer = dragPointerRoot
+            val curPage = pagerState.currentPage
+            var hit: Pair<Int, String>? = null
+            for ((key, rect) in pageSlotBounds) {
+                val parts = key.split(":", limit = 3)
+                val pIdx = parts.getOrNull(1)?.toIntOrNull()
+                val itemId = parts.getOrNull(2)
+                if (pIdx == curPage && itemId != null && itemId != session.item.itemId && rect.contains(pointer)) {
+                    hit = pIdx to itemId
+                    break
+                }
+            }
+            hit
         }
     }
 
-    val hoveredDockIndex: Int? = remember(dragSession, dockSlotBounds.toMap(), dockAreaBounds) {
-        val session = dragSession ?: return@remember null
-        if (session.item !is LauncherSlotItem.AppShortcut) return@remember null
-        val slotHit = dockSlotBounds.entries.firstOrNull { it.value.contains(session.pointerRootPos) }?.key
-        if (slotHit != null) return@remember slotHit
-        if (dockAreaBounds?.contains(session.pointerRootPos) == true) {
-            state.workspace.dockItems.size
-        } else {
-            null
+    val hoveredDockIndex: Int? by remember {
+        derivedStateOf<Int?> {
+            val session = dragSession ?: return@derivedStateOf null
+            if (session.item !is LauncherSlotItem.AppShortcut) return@derivedStateOf null
+            val pointer = dragPointerRoot
+            val slotHit = dockSlotBounds.entries.firstOrNull { it.value.contains(pointer) }?.key
+            if (slotHit != null) return@derivedStateOf slotHit
+            if (dockAreaBounds?.contains(pointer) == true) {
+                state.workspace.dockItems.size
+            } else {
+                null
+            }
         }
     }
 
     fun finishDrag() {
         val session = dragSession ?: return
-        dragSession = null
+        // Read hover results before clearing the session (they are derived from it).
         val targetDock = hoveredDockIndex
         val targetSlot = hoveredPageTarget
+        val dropPointer = dragPointerRoot
+        dragSession = null
 
         when {
             targetDock != null && session.item is LauncherSlotItem.AppShortcut -> {
@@ -246,7 +277,7 @@ fun LauncherHomeScreen(
                 val targetRect = pageSlotBounds["page:$targetPageIdx:$targetItemId"]
                 val dropCenterMerge = if (targetRect != null && session.item is LauncherSlotItem.AppShortcut) {
                     val inner = targetRect.deflate(targetRect.width * 0.22f)
-                    inner.contains(session.pointerRootPos)
+                    inner.contains(dropPointer)
                 } else {
                     false
                 }
@@ -269,7 +300,7 @@ fun LauncherHomeScreen(
                     }
                 }
             }
-            session.sourceDockIndex != null && dockAreaBounds?.contains(session.pointerRootPos) == false -> {
+            session.sourceDockIndex != null && dockAreaBounds?.contains(dropPointer) == false -> {
                 viewModel.moveDockItemToPage(session.item.itemId, pagerState.currentPage, null)
             }
         }
@@ -278,7 +309,10 @@ fun LauncherHomeScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .onGloballyPositioned { rootTopLeft = it.positionInRoot() },
+            .onGloballyPositioned {
+                rootTopLeft = it.positionInRoot()
+                rootSizePx = it.size
+            },
     ) {
         // 1. Wallpaper layer (Theme wallpaper/gradient or transparent system wallpaper pass-through)
         LauncherWallpaperBackdrop(
@@ -464,9 +498,6 @@ fun LauncherHomeScreen(
             ) { pageIndex ->
                 val page = pages.getOrNull(pageIndex)
                 val items = page?.items.orEmpty()
-                val pageOffset = ((pagerState.currentPage - pageIndex) + pagerState.currentPageOffsetFraction)
-                    .coerceIn(-1f, 1f)
-                val pageAbsOffset = abs(pageOffset)
                 val pageCols = adaptiveGridColumns
 
                 Box(
@@ -474,6 +505,11 @@ fun LauncherHomeScreen(
                         .fillMaxSize()
                         .graphicsLayer {
                             if (!motionProfile.reducedMotion) {
+                                // Read the pager offset here (layer phase) so scrolling never recomposes the page grid.
+                                val pageAbsOffset = abs(
+                                    ((pagerState.currentPage - pageIndex) + pagerState.currentPageOffsetFraction)
+                                        .coerceIn(-1f, 1f),
+                                )
                                 val depthScale = 1f - (pageAbsOffset * motionProfile.scaleIntensity.coerceIn(0f, 0.14f))
                                 scaleX = depthScale
                                 scaleY = depthScale
@@ -548,10 +584,15 @@ fun LauncherHomeScreen(
                                 var menuExpanded by remember { mutableStateOf(false) }
                                 val isDraggingThis = dragSession?.item?.itemId == item.itemId
                                 val isHighlighted = hoveredPageTarget?.let { it.first == pageIndex && it.second == item.itemId } ?: false
+                                val pressSource = remember { MutableInteractionSource() }
+                                val itemHaptics = LocalHapticFeedback.current
+                                val isPressed by pressSource.collectIsPressedAsState()
 
                                 Box(
                                     modifier = Modifier
+                                        .animateItem()
                                         .alpha(if (isDraggingThis) 0.25f else 1f)
+                                        .laminaPressScale(isPressed && !state.editMode && !isDraggingThis, motionProfile)
                                         .onGloballyPositioned { coords ->
                                             pageSlotBounds["page:$pageIndex:${item.itemId}"] = coords.boundsInRoot()
                                         }
@@ -562,6 +603,7 @@ fun LauncherHomeScreen(
                                                         onDragStart = { localOffset ->
                                                             val bounds = pageSlotBounds["page:$pageIndex:${item.itemId}"]
                                                             val rootPos = (bounds?.topLeft ?: Offset.Zero) + localOffset
+                                                            dragPointerRoot = rootPos
                                                             dragSession = ActiveDragSession(
                                                                 sourcePageIndex = pageIndex,
                                                                 sourceDockIndex = null,
@@ -571,9 +613,7 @@ fun LauncherHomeScreen(
                                                         },
                                                         onDrag = { change, dragAmount ->
                                                             change.consume()
-                                                            dragSession = dragSession?.let {
-                                                                it.copy(pointerRootPos = it.pointerRootPos + dragAmount)
-                                                            }
+                                                            dragPointerRoot += dragAmount
                                                         },
                                                         onDragEnd = { finishDrag() },
                                                         onDragCancel = { dragSession = null },
@@ -584,6 +624,8 @@ fun LauncherHomeScreen(
                                             },
                                         )
                                         .combinedClickable(
+                                            interactionSource = pressSource,
+                                            indication = null,
                                             onClick = {
                                                 if (!state.editMode) {
                                                     when (item) {
@@ -601,7 +643,10 @@ fun LauncherHomeScreen(
                                                     }
                                                 }
                                             },
-                                            onLongClick = { menuExpanded = true },
+                                            onLongClick = {
+                                                itemHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                menuExpanded = true
+                                            },
                                         ),
                                     contentAlignment = Alignment.TopCenter,
                                 ) {
@@ -655,10 +700,15 @@ fun LauncherHomeScreen(
                                     DropdownMenu(
                                         expanded = menuExpanded,
                                         onDismissRequest = { menuExpanded = false },
+                                        shape = RoundedCornerShape(18.dp),
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        tonalElevation = 0.dp,
+                                        shadowElevation = 14.dp,
                                     ) {
                                         if (item is LauncherSlotItem.AppShortcut) {
                                             DropdownMenuItem(
                                                 text = { Text("Launch ${item.cachedLabel}") },
+                                                leadingIcon = { Icon(Icons.Rounded.Apps, contentDescription = null) },
                                                 onClick = {
                                                     menuExpanded = false
                                                     viewModel.launchApp(item.packageName, item.activityName, item.cachedLabel)
@@ -674,6 +724,7 @@ fun LauncherHomeScreen(
                                             )
                                             DropdownMenuItem(
                                                 text = { Text("Move to Dock") },
+                                                leadingIcon = { Icon(Icons.Rounded.OpenWith, contentDescription = null) },
                                                 onClick = {
                                                     menuExpanded = false
                                                     viewModel.movePageAppToDock(pageIndex, item.itemId)
@@ -759,7 +810,8 @@ fun LauncherHomeScreen(
                                             )
                                         }
                                         DropdownMenuItem(
-                                            text = { Text(if (state.editMode) "Exit Drag Mode" else "Enable Drag & Drop Mode") },
+                                            text = { Text(if (state.editMode) "Done Editing" else "Edit Home Screen") },
+                                            leadingIcon = { Icon(Icons.Rounded.Tune, contentDescription = null) },
                                             onClick = {
                                                 menuExpanded = false
                                                 viewModel.setEditMode(!state.editMode)
@@ -767,6 +819,10 @@ fun LauncherHomeScreen(
                                         )
                                         DropdownMenuItem(
                                             text = { Text("Remove from Home Screen") },
+                                            colors = MenuDefaults.itemColors(
+                                                textColor = MaterialTheme.colorScheme.error,
+                                                leadingIconColor = MaterialTheme.colorScheme.error,
+                                            ),
                                             leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null) },
                                             onClick = {
                                                 menuExpanded = false
@@ -814,11 +870,21 @@ fun LauncherHomeScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     pages.forEachIndexed { idx, _ ->
                         val activeDot = idx == pagerState.currentPage
+                        val dotWidth by animateDpAsState(
+                            targetValue = if (activeDot) 18.dp else 6.dp,
+                            animationSpec = LaminaMotionEngine.dpSpring(motionProfile),
+                            label = "pageDotWidth",
+                        )
+                        val dotColor by animateColorAsState(
+                            targetValue = if (activeDot) tokens.accentColor else Color.White.copy(alpha = 0.45f),
+                            label = "pageDotColor",
+                        )
                         Box(
                             modifier = Modifier
-                                .size(if (activeDot) 8.dp else 6.dp)
+                                .height(6.dp)
+                                .width(dotWidth)
                                 .clip(CircleShape)
-                                .background(if (activeDot) tokens.accentColor else Color.White.copy(alpha = 0.45f))
+                                .background(dotColor)
                                 .clickable { scope.launch { pagerState.animateScrollToPage(idx) } },
                         )
                     }
@@ -846,6 +912,8 @@ fun LauncherHomeScreen(
             // 5. Floating Translucent Dock (Shared LaminaVisualTokens + API 31+ blur)
             LauncherFloatingDock(
                 dockItems = state.workspace.dockItems.take(state.gridConfig.dockSlotCount),
+                wallpaperSource = state.gridConfig.resolveWallpaperSource(),
+                rootSizePx = rootSizePx,
                 activeTheme = state.activeTheme,
                 tokens = tokens,
                 adaptiveBackgroundEnabled = state.themeAppState.adaptiveIconBackgroundEnabled,
@@ -862,16 +930,16 @@ fun LauncherHomeScreen(
                 onDockSlotBoundsChanged = { idx, rect -> dockSlotBounds[idx] = rect },
                 onStartDragDockItem = { idx, dockItem, localOffset ->
                     val bounds = dockSlotBounds[idx]
+                    val startPos = (bounds?.topLeft ?: Offset.Zero) + localOffset
+                    dragPointerRoot = startPos
                     dragSession = ActiveDragSession(
                         sourcePageIndex = null,
                         sourceDockIndex = idx,
                         item = dockItem,
-                        pointerRootPos = (bounds?.topLeft ?: Offset.Zero) + localOffset,
+                        pointerRootPos = startPos,
                     )
                 },
-                onDragDockItem = { delta ->
-                    dragSession = dragSession?.let { it.copy(pointerRootPos = it.pointerRootPos + delta) }
-                },
+                onDragDockItem = { delta -> dragPointerRoot += delta },
                 onEndDrag = { finishDrag() },
                 onCancelDrag = { dragSession = null },
                 onLaunchDockApp = { viewModel.launchApp(it.packageName, it.activityName, it.cachedLabel) },
@@ -886,15 +954,31 @@ fun LauncherHomeScreen(
         val activeDrag = dragSession
         if (activeDrag != null) {
             val density = LocalDensity.current
+            val haptics = LocalHapticFeedback.current
             val iconPx = with(density) { state.gridConfig.iconSizeDp.dp.toPx() }
-            val localOffset = activeDrag.pointerRootPos - rootTopLeft
+            var pickedUp by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                pickedUp = true
+            }
+            val lift by animateFloatAsState(
+                targetValue = if (pickedUp) 1f else 0f,
+                animationSpec = spring(dampingRatio = 0.55f, stiffness = 520f),
+                label = "dragLift",
+            )
             Box(
                 modifier = Modifier
                     .offset {
+                        val local = dragPointerRoot - rootTopLeft
                         IntOffset(
-                            (localOffset.x - iconPx / 2f).roundToInt(),
-                            (localOffset.y - iconPx / 2f).roundToInt(),
+                            (local.x - iconPx / 2f).roundToInt(),
+                            (local.y - iconPx / 2f).roundToInt(),
                         )
+                    }
+                    .graphicsLayer {
+                        val liftScale = 1f + 0.14f * lift
+                        scaleX = liftScale
+                        scaleY = liftScale
                     },
             ) {
                 when (val dragged = activeDrag.item) {
@@ -1232,6 +1316,8 @@ private fun LauncherWallpaperBackdrop(
 @Composable
 private fun LauncherFloatingDock(
     dockItems: List<LauncherSlotItem.AppShortcut>,
+    wallpaperSource: LauncherWallpaperSource,
+    rootSizePx: IntSize,
     activeTheme: InstalledTheme?,
     tokens: LaminaVisualTokens,
     adaptiveBackgroundEnabled: Boolean,
@@ -1268,13 +1354,51 @@ private fun LauncherFloatingDock(
             .padding(horizontal = 16.dp, vertical = 10.dp)
             .onGloballyPositioned { onDockBoundsChanged(it.boundsInRoot()) },
     ) {
+        var panelOrigin by remember { mutableStateOf(IntOffset.Zero) }
+        val glassDensity = LocalDensity.current
         Box(
             modifier = Modifier
                 .matchParentSize()
                 .clip(RoundedCornerShape(tokens.dockCornerRadius))
-                .laminaBackdropBlur(tokens)
-                .background(tokens.dockContainerColor),
-        )
+                .onGloballyPositioned { coords ->
+                    val p = coords.positionInRoot()
+                    panelOrigin = IntOffset(p.x.roundToInt(), p.y.roundToInt())
+                },
+        ) {
+            // Real frosted glass: a blurred, screen-aligned copy of the wallpaper shows through the panel.
+            // Needs Android 12+ (RenderEffect); older versions fall back to the tinted panel below.
+            if (tokens.supportsRealBlur && tokens.blurRadiusDp > 0.dp && rootSizePx.width > 0) {
+                Box(
+                    modifier = Modifier
+                        .wrapContentSize(Alignment.TopStart, unbounded = true)
+                        .size(
+                            width = with(glassDensity) { rootSizePx.width.toDp() },
+                            height = with(glassDensity) { rootSizePx.height.toDp() },
+                        )
+                        .offset { IntOffset(-panelOrigin.x, -panelOrigin.y) }
+                        .blur(tokens.blurRadiusDp, BlurredEdgeTreatment.Unbounded),
+                ) {
+                    LauncherWallpaperBackdrop(
+                        theme = activeTheme,
+                        tokens = tokens,
+                        wallpaperSource = wallpaperSource,
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = if (tokens.isDark) 0.10f else 0.22f),
+                                Color.Transparent,
+                            ),
+                        ),
+                    )
+                    .background(tokens.dockContainerColor),
+            )
+        }
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(tokens.dockCornerRadius),

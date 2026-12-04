@@ -1,6 +1,18 @@
 package org.lamina.desktop
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.material3.CardDefaults
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -65,13 +77,24 @@ fun main(args: Array<String>) {
     val dataDir = remember { defaultDataDirectory() }
     val library = remember { ThemePackageLibrary(File(dataDir, "themes")) }
     val profileStore = remember { DesktopProfileStore(File(dataDir, "appearance-profiles.properties")) }
-    val wallpaperService = remember { DesktopWallpaperService() }
+    val favoriteStore = remember { DesktopFavoriteWallpaperStore(File(dataDir, "favorite-wallpapers")) }
+    val autoSaveSettings = remember { DesktopWallpaperAutoSaveSettings(File(dataDir, "wallpaper-autosave.properties")) }
+    val currentCapture = remember { arrayOfNulls<DesktopCurrentWallpaperCapture>(1) }
+    val wallpaperService = remember {
+        DesktopWallpaperService(onBeforeReplace = { previous ->
+            if (autoSaveSettings.isEnabled()) currentCapture[0]?.saveFile(previous)
+        })
+    }
+    val wallpaperCapture = remember {
+        DesktopCurrentWallpaperCapture(favoriteStore, autoSaveSettings, wallpaperService::currentWallpaperFile)
+            .also { currentCapture[0] = it }
+    }
+    val autoSaveEnabled = remember { mutableStateOf(true) }
     val colorSchemeService = remember { DesktopColorSchemeService() }
     val shortcutIconService = remember { DesktopShortcutIconService() }
     val shortcutIconCapability = remember { shortcutIconService.capability() }
     val profileActivator = remember { DesktopProfileActivationService(library, wallpaperService, colorSchemeService) }
     val backgroundTaskService = remember { DesktopBackgroundWallpaperTaskService() }
-    val favoriteStore = remember { DesktopFavoriteWallpaperStore(File(dataDir, "favorite-wallpapers")) }
     val favoriteService = remember { DesktopFavoriteWallpaperService(favoriteStore, wallpaperService) }
     val favorites = remember { mutableStateListOf<DesktopFavoriteWallpaper>() }
     val backgroundTaskCapability = remember { backgroundTaskService.capability() }
@@ -98,8 +121,15 @@ fun main(args: Array<String>) {
         selectedThemeId.value = themes.firstOrNull()?.id
         profiles.clear()
         profiles.addAll(withContext(Dispatchers.IO) { profileStore.list() })
+        autoSaveEnabled.value = withContext(Dispatchers.IO) { autoSaveSettings.isEnabled() }
+        val firstCapture = withContext(Dispatchers.IO) { wallpaperCapture.captureIfEnabled() }
         favorites.clear()
         favorites.addAll(withContext(Dispatchers.IO) { favoriteStore.list() })
+        when (firstCapture) {
+            is DesktopCaptureResult.Saved -> status.value = "Saved your current wallpaper as \"${firstCapture.wallpaper.displayName}\". It stays in My favorite wallpapers until you remove it."
+            is DesktopCaptureResult.Unavailable -> status.value = "Current wallpaper was not saved: ${firstCapture.reason}"
+            else -> Unit
+        }
         withContext(Dispatchers.IO) {
             wallpaperScheduler.runDue { profile, result ->
                 scope.launch {
@@ -136,18 +166,24 @@ fun main(args: Array<String>) {
     Window(
         onCloseRequest = ::exitApplication,
         title = "Lamina Desktop",
-        state = rememberWindowState(width = 980.dp, height = 720.dp),
+        state = rememberWindowState(width = 1120.dp, height = 800.dp),
     ) {
-        MaterialTheme {
-            Surface(Modifier.fillMaxSize()) {
+        LaminaDesktopTheme {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 Column(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().laminaAppear(), verticalAlignment = Alignment.CenterVertically) {
+                        LaminaMark(Modifier.size(46.dp))
+                        Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text("Lamina Desktop", style = MaterialTheme.typography.headlineMedium)
-                            Text("Windows and Linux theme profiles", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                "Windows and Linux theme profiles",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                         Button(onClick = {
                             val dialog = FileDialog(null as Frame?, "Import Lamina theme package", FileDialog.LOAD).apply {
@@ -168,7 +204,7 @@ fun main(args: Array<String>) {
 
                     val capability = wallpaperService.capability()
                     val colorCapability = colorSchemeService.capability()
-                    Card(Modifier.fillMaxWidth()) {
+                    Card(Modifier.fillMaxWidth().laminaAppear(60)) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(if (capability.supported) "Wallpaper integration available" else "Wallpaper integration unavailable", style = MaterialTheme.typography.titleMedium)
                             Text(capability.message, style = MaterialTheme.typography.bodySmall)
@@ -273,6 +309,8 @@ fun main(args: Array<String>) {
                                             val result = withContext(Dispatchers.IO) {
                                                 profileActivator.activateWallpaper(profile, themes.toList())
                                             }
+                                            favorites.clear()
+                                            favorites.addAll(withContext(Dispatchers.IO) { favoriteStore.list() })
                                             status.value = result.getOrElse { it.message ?: "Profile wallpaper could not be applied." }
                                         }
                                     }) { Text("Apply profile") }
@@ -312,6 +350,19 @@ fun main(args: Array<String>) {
                                         style = MaterialTheme.typography.bodySmall,
                                     )
                                 }
+                                OutlinedButton(onClick = {
+                                    scope.launch {
+                                        val result = withContext(Dispatchers.IO) { wallpaperCapture.capture() }
+                                        favorites.clear()
+                                        favorites.addAll(withContext(Dispatchers.IO) { favoriteStore.list() })
+                                        status.value = when (result) {
+                                            is DesktopCaptureResult.Saved -> "Saved your current wallpaper as \"${result.wallpaper.displayName}\"."
+                                            is DesktopCaptureResult.AlreadySaved -> "Your current wallpaper is already saved as \"${result.wallpaper.displayName}\"."
+                                            is DesktopCaptureResult.Unavailable -> result.reason
+                                            DesktopCaptureResult.Disabled -> "Auto-save is off."
+                                        }
+                                    }
+                                }) { Text("Save current") }
                                 Button(onClick = {
                                     val dialog = FileDialog(null as Frame?, "Upload favorite wallpaper", FileDialog.LOAD).apply {
                                         setFilenameFilter { _, filename ->
@@ -332,6 +383,16 @@ fun main(args: Array<String>) {
                                     }
                                 }) { Text("Upload wallpaper") }
                             }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                androidx.compose.material3.Switch(
+                                    checked = autoSaveEnabled.value,
+                                    onCheckedChange = { on ->
+                                        autoSaveEnabled.value = on
+                                        scope.launch(Dispatchers.IO) { runCatching { autoSaveSettings.setEnabled(on) } }
+                                    },
+                                )
+                                Text("Automatically save my current wallpaper when Lamina opens or before it changes it", style = MaterialTheme.typography.bodySmall)
+                            }
                             if (favorites.isEmpty()) {
                                 Text("No favorite wallpapers saved yet.", style = MaterialTheme.typography.bodySmall)
                             } else {
@@ -339,14 +400,17 @@ fun main(args: Array<String>) {
                                     items(favorites, key = DesktopFavoriteWallpaper::id) { fav ->
                                         Card(Modifier.width(210.dp)) {
                                             Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                val thumbnail = remember(fav.id) {
-                                                    favoriteStore.thumbnailFor(fav)?.let { file ->
-                                                        runCatching { ImageIO.read(file)?.toComposeImageBitmap() }.getOrNull()
+                                                val thumbnail by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, fav.id) {
+                                                    value = withContext(Dispatchers.IO) {
+                                                        favoriteStore.thumbnailFor(fav)?.let { file ->
+                                                            runCatching { ImageIO.read(file)?.toComposeImageBitmap() }.getOrNull()
+                                                        }
                                                     }
                                                 }
-                                                if (thumbnail != null) {
+                                                val loadedThumbnail = thumbnail
+                                                if (loadedThumbnail != null) {
                                                     Image(
-                                                        thumbnail,
+                                                        loadedThumbnail,
                                                         contentDescription = "Favorite wallpaper ${fav.displayName}",
                                                         contentScale = ContentScale.Crop,
                                                         modifier = Modifier.fillMaxWidth().height(96.dp),
@@ -366,6 +430,8 @@ fun main(args: Array<String>) {
                                                     Button(enabled = capability.supported, onClick = {
                                                         scope.launch {
                                                             val result = withContext(Dispatchers.IO) { favoriteService.apply(fav) }
+                                                            favorites.clear()
+                                                            favorites.addAll(withContext(Dispatchers.IO) { favoriteStore.list() })
                                                             status.value = result.getOrElse { it.message ?: "Wallpaper could not be applied." }
                                                         }
                                                     }) { Text("Apply") }
@@ -393,18 +459,43 @@ fun main(args: Array<String>) {
                     LazyColumn(Modifier.fillMaxWidth().height(280.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(themes, key = DesktopTheme::id) { theme ->
                             val selected = selectedThemeId.value == theme.id
+                            val hoverSource = remember { MutableInteractionSource() }
+                            val hovered by hoverSource.collectIsHoveredAsState()
+                            val cardContainer by animateColorAsState(
+                                when {
+                                    selected -> MaterialTheme.colorScheme.secondaryContainer
+                                    hovered -> MaterialTheme.colorScheme.surfaceContainerHigh
+                                    else -> MaterialTheme.colorScheme.surface
+                                },
+                                label = "themeCardContainer",
+                            )
                             Card(
                                 onClick = { selectedThemeId.value = theme.id },
-                                modifier = Modifier.fillMaxWidth().background(
-                                    if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
-                                    RoundedCornerShape(18.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .hoverable(hoverSource)
+                                    .pointerHoverIcon(PointerIcon.Hand),
+                                colors = CardDefaults.cardColors(containerColor = cardContainer),
+                                border = BorderStroke(
+                                    if (selected) 1.5.dp else 1.dp,
+                                    if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                                 ),
                             ) {
                                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                     val wallpaper = theme.homeWallpaper
                                     if (wallpaper != null && wallpaper.extension.lowercase() in setOf("png", "jpg", "jpeg")) {
-                                        val bitmap = remember(wallpaper.lastModified()) { runCatching { ImageIO.read(wallpaper)?.toComposeImageBitmap() }.getOrNull() }
-                                        if (bitmap != null) Image(bitmap, contentDescription = "${theme.name} wallpaper preview", modifier = Modifier.size(70.dp))
+                                        val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, wallpaper.absolutePath, wallpaper.lastModified()) {
+                                            value = withContext(Dispatchers.IO) { runCatching { ImageIO.read(wallpaper)?.toComposeImageBitmap() }.getOrNull() }
+                                        }
+                                        val previewBitmap = bitmap
+                                        if (previewBitmap != null) {
+                                            Image(
+                                                previewBitmap,
+                                                contentDescription = "${theme.name} wallpaper preview",
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.size(70.dp).clip(RoundedCornerShape(14.dp)),
+                                            )
+                                        }
                                     }
                                     Column(Modifier.weight(1f)) {
                                         Text(theme.name, style = MaterialTheme.typography.titleMedium)
@@ -423,7 +514,7 @@ fun main(args: Array<String>) {
                         val shortcutIcons = remember(selected.id) { library.shortcutIconAssets(selected.id) }
                         if (preview != null) {
                             val accent = colorFromHex(preview.accentHex)
-                            Card(Modifier.fillMaxWidth()) {
+                            Card(Modifier.fillMaxWidth().laminaAppear()) {
                                 Row(
                                     Modifier.fillMaxWidth().padding(16.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -447,7 +538,7 @@ fun main(args: Array<String>) {
                                 }
                             }
                         }
-                        Card(Modifier.fillMaxWidth()) {
+                        Card(Modifier.fillMaxWidth().laminaAppear(80)) {
                             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Linux application shortcut icon", style = MaterialTheme.typography.titleSmall)
                                 Text(
@@ -524,6 +615,8 @@ fun main(args: Array<String>) {
                                         Result.failure(IllegalStateException("Wallpaper SHA-256 verification failed; the file was not applied."))
                                     } else wallpaperService.applyWallpaper(wallpaper)
                                 }
+                                favorites.clear()
+                                favorites.addAll(withContext(Dispatchers.IO) { favoriteStore.list() })
                                 status.value = result.getOrElse { it.message ?: "Wallpaper could not be applied." }
                             }
                         }) { Text("Apply wallpaper") }
@@ -552,7 +645,9 @@ fun main(args: Array<String>) {
                             } else status.value = "Theme removal failed."
                         }) { Text("Remove theme") }
                     }
-                    Text(status.value, style = MaterialTheme.typography.bodySmall)
+                    Crossfade(targetState = status.value, label = "statusMessage") { message ->
+                        Text(message, style = MaterialTheme.typography.bodySmall)
+                    }
                     Spacer(Modifier.height(2.dp))
                 }
             }
@@ -572,9 +667,12 @@ private fun runScheduledProfile(profileName: String): Int = runCatching {
     if (profileStore.lastScheduledRunDate(profile.name) == today) return 0
     profileStore.markScheduledRun(profile.name, today)
     val library = ThemePackageLibrary(File(dataDir, "themes"))
+    val favoriteStore = DesktopFavoriteWallpaperStore(File(dataDir, "favorite-wallpapers"))
+    val autoSave = DesktopWallpaperAutoSaveSettings(File(dataDir, "wallpaper-autosave.properties"))
+    val keepPrevious = DesktopCurrentWallpaperCapture(favoriteStore, autoSave, { null })
     val result = DesktopProfileActivationService(
         library,
-        DesktopWallpaperService(),
+        DesktopWallpaperService(onBeforeReplace = { previous -> if (autoSave.isEnabled()) keepPrevious.saveFile(previous) }),
         DesktopColorSchemeService(),
     ).activateWallpaper(profile, library.listInstalled())
     val log = File(dataDir, "scheduled-wallpaper.log")
