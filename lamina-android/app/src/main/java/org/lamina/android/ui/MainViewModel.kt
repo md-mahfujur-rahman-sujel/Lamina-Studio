@@ -149,6 +149,7 @@ class MainViewModel @Inject constructor(
     private val rroSigningProvider: FileOverlaySigningConfigProvider,
     private val favoriteWallpaperLibrary: FavoriteWallpaperLibrary,
     private val wallpaperGateway: WallpaperPlatformGateway,
+    private val bundledLibrarySeeder: BundledThemeLibrarySeeder,
 ) : ViewModel() {
 
     /** User-uploaded favorite wallpapers (newest first). */
@@ -293,6 +294,12 @@ class MainViewModel @Inject constructor(
             if (report.totalCleanedCount > 0) {
                 statusMessageFlow.value =
                     "Recovered from interrupted storage state (${report.totalCleanedCount} orphaned artifact(s) cleaned)."
+            }
+            // Runs last, after the sample presets exist, and never changes the active theme.
+            val seeded = bundledLibrarySeeder.seedIfNeeded()
+            if (seeded.installed > 0) {
+                refreshStorageStats()
+                statusMessageFlow.value = "Installed ${seeded.installed} themes from the built-in library."
             }
         }
     }

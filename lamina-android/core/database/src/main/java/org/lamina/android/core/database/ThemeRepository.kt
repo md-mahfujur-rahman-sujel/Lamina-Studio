@@ -224,6 +224,8 @@ class ThemeRepository @Inject constructor(
     suspend fun importStandardThemeZip(
         uriString: String,
         replaceExisting: Boolean = false,
+        // false installs the theme without switching the active one (used for the bundled library).
+        activate: Boolean = true,
     ): PackageImportResult {
         val existingIds = themeDao.getAllPackageIds().toSet()
         return when (val result = packageStorage.importFromUriString(uriString, existingIds, replaceExisting)) {
@@ -236,24 +238,35 @@ class ThemeRepository @Inject constructor(
                 val installedEntity = result.installedTheme
                     .copy(
                         isFavorite = previousEntity?.isFavorite ?: false,
+                        isActive = activate && result.installedTheme.isActive,
                         lifecycleState = ThemeLifecycleState.INSTALLED,
                     )
                     .toEntity()
                 try {
                     transactionRunner.runInTransaction {
                         themeDao.upsertTheme(installedEntity)
-                        themeDao.setActiveTheme(result.installedTheme.packageId)
+                        if (activate) {
+                            themeDao.setActiveTheme(result.installedTheme.packageId)
+                        } else {
+                            Unit
+                        }
                     }
-                    logOperation(
-                        category = if (previousEntity != null) "package_reimported" else "package_import",
-                        message = "${if (previousEntity != null) "Reimported" else "Imported"} \"${result.installedTheme.name}\" (${result.installedTheme.packageId}) with ${result.verifiedAssetCount} SHA-256 verified files.",
-                        severity = "ok",
-                    )
+                    if (activate) {
+                        logOperation(
+                            category = if (previousEntity != null) "package_reimported" else "package_import",
+                            message = "${if (previousEntity != null) "Reimported" else "Imported"} \"${result.installedTheme.name}\" (${result.installedTheme.packageId}) with ${result.verifiedAssetCount} SHA-256 verified files.",
+                            severity = "ok",
+                        )
+                    }
                     PackageImportResult.Success(
                         installedTheme = result.installedTheme.copy(
                             isFavorite = previousEntity?.isFavorite ?: false,
-                            isActive = true,
-                            lifecycleState = ThemeLifecycleState.ACTIVE_IN_LAMINA,
+                            isActive = activate,
+                            lifecycleState = if (activate) {
+                                ThemeLifecycleState.ACTIVE_IN_LAMINA
+                            } else {
+                                ThemeLifecycleState.INSTALLED
+                            },
                         ),
                         verifiedAssetCount = result.verifiedAssetCount,
                         warnings = result.warnings,

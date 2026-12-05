@@ -1,0 +1,246 @@
+{
+  "libraryVersion": "6b436114bb487230",
+  "generatedAt": "2026-12-05T14:06:13.994Z",
+  "themes": [
+    {
+      "packageId": "org.lamina.theme.lib-theme-met-359362",
+      "file": "org.lamina.theme.lib-theme-met-359362.zip",
+      "name": "Landscape",
+      "category": "Editorial",
+      "sizeBytes": 1118815,
+      "sha256": "b1a845c27de2bcd35bf3dab06e003726ebbd990963eff15b741cdbc2608ca0aa"
+    },
+    {
+      "packageId": "org.lamina.theme.lib-theme-nasa-pia13316",
+      "file": "org.lamina.theme.lib-theme-nasa-pia13316.zip",
+      "name": "NASA Great Observatories",
+      "category": "Dark",
+      "sizeBytes": 669533,
+      "sha256": "50dde5ad6d8483541085a1a4a4b6363d6eadc7c838e764cd42ec3fdc03b04fbb"
+    },
+    {
+      "packageId": "org.lamina.theme.lib-theme-met-827660",
+      "file": "org.lamina.theme.lib-theme-met-827660.zip",
+      "name": "A Bouquet of Flowers",
+      "category": "Dark",
+      "sizeBytes": 1667530,
+      "sha256": "e5b510737225bf7ca6347588dec112b2d2a1d8ffcc6621143b76065d6ef16f05"
+    },
+    {
+      "packageId": "org.lamina.theme.lib-theme-aic-76571",
+      "file": "org.lamina.theme.lib-theme-aic-76571.zip",
+      "name": "View of Cotopaxi",
+      "category": "Editorial",
+      "sizeBytes": 935940,
+      "sha256": "9875b9035efe80146555c0c59696649d5d34da377fe89e87e9f4768ba7ce9aa5"
+    },
+    {
+      "packageId": "org.lamina.theme.lib-theme-met-54400",
+      "file": "org.lamina.theme.lib-theme-met-54400.zip",
+      "name": "Two Fan Designs: Plum Blossom",
+      "category": "Editorial",
+      "sizeBytes": 1190471,
+      "sha256": "b43c04e7b5296104afb8976fef70d40a2d21e31913dad5dc34e8c6926ae3d6ba"
+    },
+    {
+      "packageId": "org.lamina.theme.lib-theme-aic-16564",
+      "file": "org.lamina.theme.lib-theme-aic-16564.zip",
+      "name": "Branch of the Seine near",
+      "category": "Editorial",
+      "sizeBytes": 1800205,
+      "sha256": "1eea6ec94076471f8e70f67ea70700aafbb7e5a4321e8d7680d601897ba58fba"
+    },
+    {
+      "packageId": "org.lamina.theme.lib-theme-nasa-iss050e013545",
+      "file": "org.lamina.theme.lib-theme-nasa-iss050e013545.zip",
+      "name": "Earth Observations",
+      "category": "Glass",
+      "sizeBytes": 1064626,
+      "sha256": "9457cb1e16a044fd5474c5d6be149199e5b8171891fd82c63538777f2db68792"
+    },
+    {
+      "packageId": "org.lamina.theme.lib-theme-met-267087",
+      "file": "org.lamina.theme.lib-theme-met-267087.zip",
+      "name": "[Landscape]",
+      "category": "Minimal",
+      "sizeBytes": 1020209,
+      "sha256": "a832d8e95c2db4dee2f05dc7a9940d405098acc0e14af182b1fe4b651b2388b6"
+    },
+    {
+      "packageId": "org.lamina.theme.lib-theme-smk-kksgb6244",
+      "file": "org.lamina.theme.lib-theme-smk-kksgb6244.zip",
+      "name": "Klitlandskab, Skagen",
+      "category": "Editorial",
+      "sizeBytes": 1162600,
+      "sha256": "65b73dd044ea4d4ae5c85c6ed90adbd2875890a9c1c3cf52c03889b7be614ca0"
+    },
+    {
+      "packageId": "org.lamina.theme.lib-theme-cma-167456",
+      "file": "org.lamina.theme.lib-theme-cma-167456.zip",
+      "name": "Rock at Sea",
+      "category": "Dark",
+      "sizeBytes": 971060,
+      "sha256": "2f5f4e8e7322364570bf57edcdaf5effcfafa00181ed875e046d70af5a57489c"
+    },
+    {
+      "packageId": "org.lamina.theme.lib-theme-met-54610",
+      "file": "org.lamina.theme.lib-theme-met-54610.zip",
+      "name": "Mount Fuji",
+      "category": "Editorial",
+      "sizeBytes": 971251,
+      "sha256": "6f73b28a3faf26c96fec5581e31725945e15d723e4ecf88f847822397e2e0d93"
+    },
+    {
+      "packageId": "org.lamina.theme.lib-theme-cma-152499",
+      "file": "org.lamina.theme.lib-theme-cma-152499.zip",
+      "name": "The Moon-Viewing Promontory,",
+      "category": "Minimal",
+      "sizeBytes": 1191651,
+      "sha256": "2926a0e212b422331ce1e0f5b2762516e3ebafb081596f9fc0deeab92837bc45"
+    },
+    {
+      "packageId": "org.lamina.theme.lib-theme-aic-66258",
+      "file": "org.lamina.theme.lib-theme-aic-66258.zip",
+      "name": "An Icy Night, New York",
+      "category": "Editorial",
+      "sizeBytes": 741502,
+      "sha256": "ad4814f4cb3f33f75b7e42b09c850ccc1ac697e3e8abae2062298d30d1af187d"
+    },
+    {
+      "packageId": "org.lamina.theme.lib-theme-smk-kksgb8339_14",
+      "file": "org.lamina.theme.lib-theme-smk-kksgb8339_14.zip",
+      "name": "Himmel og hav med skib",
+      "category": "Editorial",
+      "sizeBytes": 939712,
+      "sha256": "09d1b0172ed94de0957ffbe03eb7b5f066782a0a76fa40b0963908d8be252f37"
+    },
+    {
+      "packageId": "org.lamina.theme.lib-theme-cma-130391",
+      "file": "org.lamina.theme.lib-theme-cma-130391.zip",
+      "name": "Spring Flowers",
+      "category": "Dark",
+      "sizeBytes": 1007744,
+      "sha256": "341f5b606c7b6a0aaae11edc3ad9535c8c4fdd0aa3c2b3423afdaac5fac903d2"
+    },
+    {
+      "packageId": "org.lamina.theme.lib-theme-nasa-pia24579",
+      "file": "org.lamina.theme.lib-theme-nasa-pia24579.zip",
+      "name": "Godzilla Nebula Imaged by",
+      "category": "Dark",
+      "sizeBytes": 1250305,
+      "sha256": "3a718678f03bbf820c7d1042600fbea251ae19b74d03f3f31f4c83246ba2d12d"
+    },
+    {
+      "packageId": "org.lamina.theme.lib-theme-met-896020",
+      "file": "org.lamina.theme.lib-theme-met-896020.zip",
+      "name": "A Recollection of Stevington,",
+      "category": "Editorial",
+      "sizeBytes": 2220218,
+      "sha256": "46e0c7415ca96d6c4e888e75cca01040e92d8d0ba09fe85893d931cc32a761f5"
+    },
+    {
+      "packageId": "org.lamina.theme.lib-theme-met-261941",
+      "file": "org.lamina.theme.lib-theme-met-261941.zip",
+      "name": "[The Great Wave, Sète]",
+      "category": "Dark",
+      "sizeBytes": 557715,
+      "sha256": "1f736560dad8e993d1df82ee4e6ce39b61eb897754e53fd61703b78aa2c2b593"
+    },
+    {
+      "packageId": "org.lamina.theme.lib-theme-aic-81557",
+      "file": "org.lamina.theme.lib-theme-aic-81557.zip",
+      "name": "Seascape",
+      "category": "Editorial",
+      "sizeBytes": 1361586,
+      "sha256": "71f4be176ad6feaa28ad34d408dda28e5cc9c0a934cce34e34d5833d79ca248c"
+    },
+    {
+      "packageId": "org.lamina.theme.lib-theme-met-287962",
+      "file": "org.lamina.theme.lib-theme-met-287962.zip",
+      "name": "Old Cypress Trees in",
+      "category": "Minimal",
+      "sizeBytes": 850944,
+      "sha256": "6a85d2d386497f2814a558a41fac92f91e3cf2440353c3377125685a33406055"
+    },
+    {
+      "packageId": "org.lamina.theme.lib-theme-nasa-s36-39-014",
+      "file": "org.lamina.theme.lib-theme-nasa-s36-39-014.zip",
+      "name": "STS-36 night Earth observation",
+      "category": "Dark",
+      "sizeBytes": 1348476,
+      "sha256": "fb82379d6e1ece60b610724f7e1b123536eb33e71a98eb63a7d38315d5203b2c"
+    },
+    {
+      "packageId": "org.lamina.theme.lib-theme-cma-125873",
+      "file": "org.lamina.theme.lib-theme-cma-125873.zip",
+      "name": "Shepherds in a Landscape",
+      "category": "Minimal",
+      "sizeBytes": 1194280,
+      "sha256": "a6bd152ea262ea33d1e4134ad616b2445d2642d662c5407cadb726dfe9572392"
+    },
+    {
+      "packageId": "org.lamina.theme.lib-theme-aic-68792",
+      "file": "org.lamina.theme.lib-theme-aic-68792.zip",
+      "name": "A Marine",
+      "category": "Dark",
+      "sizeBytes": 1209838,
+      "sha256": "b653687671f67d5add430c5ad18682c0b61f6acc2a0d15c5d93df263bd069401"
+    },
+    {
+      "packageId": "org.lamina.theme.lib-theme-smk-kms1912",
+      "file": "org.lamina.theme.lib-theme-smk-kms1912.zip",
+      "name": "Moonlight",
+      "category": "Editorial",
+      "sizeBytes": 492401,
+      "sha256": "33cdc782e0e2119454293c1cee5dc653b18f57054998f8eca7f993170e9b9185"
+    },
+    {
+      "packageId": "org.lamina.theme.lib-theme-aic-81535",
+      "file": "org.lamina.theme.lib-theme-aic-81535.zip",
+      "name": "Sea View, Calm Weather",
+      "category": "Dark",
+      "sizeBytes": 835943,
+      "sha256": "6e6431dc25538eb70ada808a5372a51cff7f4ff0e2399431e1ecc608f89ad258"
+    },
+    {
+      "packageId": "org.lamina.theme.lib-theme-met-12298",
+      "file": "org.lamina.theme.lib-theme-met-12298.zip",
+      "name": "Snow",
+      "category": "Minimal",
+      "sizeBytes": 879758,
+      "sha256": "ca6d09c2eadc59790ba51a791f097db6118b36d5ba2e544b0d4f981de611cf1a"
+    },
+    {
+      "packageId": "org.lamina.theme.lib-theme-nasa-iss073e0982823",
+      "file": "org.lamina.theme.lib-theme-nasa-iss073e0982823.zip",
+      "name": "A bright airglow blankets",
+      "category": "Dark",
+      "sizeBytes": 1428146,
+      "sha256": "81fc2d7d1ad6b9f0aae54489dbb1ec40d797dd26488d2520489805a9e6f247a9"
+    },
+    {
+      "packageId": "org.lamina.theme.lib-theme-aic-72398",
+      "file": "org.lamina.theme.lib-theme-aic-72398.zip",
+      "name": "Cows in a Pond at Sunset",
+      "category": "Dark",
+      "sizeBytes": 715831,
+      "sha256": "d7ab2397a6293c53ce653cb5563e0c80ceaccbc8d10a9ff58571e54d2f084d6f"
+    },
+    {
+      "packageId": "org.lamina.theme.lib-theme-met-382608",
+      "file": "org.lamina.theme.lib-theme-met-382608.zip",
+      "name": "Still Life with Flowers, a",
+      "category": "Editorial",
+      "sizeBytes": 893413,
+      "sha256": "de176e1755bdab9102107efa11946a49b81fe7fab837996866fc80c325023b49"
+    },
+    {
+      "packageId": "org.lamina.theme.lib-theme-cma-127953",
+      "file": "org.lamina.theme.lib-theme-cma-127953.zip",
+      "name": "The Garden of the Rousseau",
+      "category": "Minimal",
+      "sizeBytes": 2269187,
+      "sha256": "79734c8018e8455cf6a67c61300ae849a1b3158914dcaef8d12d972824c805e1"
+    }
+  ]
+}

@@ -1,3 +1,8 @@
+import {
+  LIBRARY_FONTS,
+  LIBRARY_WALLPAPERS,
+} from '../data/libraryCatalog.generated.ts';
+
 export type DeviceFormFactor = 'phone' | 'tablet' | 'desktop';
 export type DeviceScreenMode = 'home' | 'control-center' | 'lock-screen';
 export type AppearanceMode = 'light' | 'dark';
@@ -38,7 +43,9 @@ export type FontFamilyOption =
   | 'fraunces-display'
   | 'playfair-classic'
   | 'sf-mono-tech'
-  | 'ibm-plex-mono';
+  | 'ibm-plex-mono'
+  // Library fonts use ids like "lib-font-inter"; the intersection keeps editor autocomplete.
+  | (string & {});
 
 export type LockClockStyle =
   | 'classic-stack'
@@ -71,8 +78,68 @@ export interface WallpaperOption {
   cssBackground: string;
   recommendedMode: AppearanceMode;
   accentColor: string;
-  category: 'Photography' | 'Architectural Glass' | 'Ambient Mesh';
+  category:
+    | 'Photography'
+    | 'Architectural Glass'
+    | 'Ambient Mesh'
+    | 'Fine Art'
+    | 'Prints & Drawings'
+    | 'Cosmos';
+  /** Library-only extras (open-licensed bundled assets). */
+  thumbUrl?: string;
+  wideUrl?: string;
+  credit?: string;
+  license?: string;
+  sourceUrl?: string;
+  source?: string;
 }
+
+export interface FontOptionEntry {
+  id: FontFamilyOption;
+  label: string;
+  category: 'Neo-Grotesque' | 'Rounded' | 'Editorial Serif' | 'Monospace' | 'Display';
+  androidAlias: string;
+  cssFamily: string;
+  ttfFilename: string;
+  description: string;
+  /** Library-only extras (OFL fonts bundled with the app). */
+  bundledUrl?: string;
+  license?: string;
+  credit?: string;
+  sourceUrl?: string;
+}
+
+const LIBRARY_WALLPAPER_OPTIONS: WallpaperOption[] = LIBRARY_WALLPAPERS.map((w) => ({
+  id: w.id,
+  name: w.name,
+  subtitle: w.subtitle,
+  kind: 'image' as const,
+  url: w.url,
+  thumbUrl: w.thumbUrl,
+  wideUrl: w.wideUrl,
+  cssBackground: w.cssBackground,
+  recommendedMode: w.recommendedMode,
+  accentColor: w.accentColor,
+  category: w.category,
+  credit: w.credit,
+  license: w.license,
+  sourceUrl: w.sourceUrl,
+  source: w.source,
+}));
+
+const LIBRARY_FONT_OPTIONS: FontOptionEntry[] = LIBRARY_FONTS.map((f) => ({
+  id: f.id,
+  label: f.label,
+  category: f.category,
+  androidAlias: f.androidAlias,
+  cssFamily: f.cssFamily,
+  ttfFilename: f.ttfFilename,
+  description: f.description,
+  bundledUrl: f.url,
+  license: f.license,
+  credit: f.credit,
+  sourceUrl: f.sourceUrl,
+}));
 
 export interface FontConfig {
   family: FontFamilyOption;
@@ -196,7 +263,7 @@ export interface PackageExportAssets {
   customFontFilename?: string;
 }
 
-export const WALLPAPERS: WallpaperOption[] = [
+const CORE_WALLPAPERS: WallpaperOption[] = [
   {
     id: 'cupertino-glass',
     name: 'Cupertino Glass',
@@ -331,15 +398,12 @@ export const WALLPAPERS: WallpaperOption[] = [
   },
 ];
 
-export const FONT_OPTIONS: Array<{
-  id: FontFamilyOption;
-  label: string;
-  category: 'Neo-Grotesque' | 'Rounded' | 'Editorial Serif' | 'Monospace';
-  androidAlias: string;
-  cssFamily: string;
-  ttfFilename: string;
-  description: string;
-}> = [
+export const WALLPAPERS: WallpaperOption[] = [
+  ...CORE_WALLPAPERS,
+  ...LIBRARY_WALLPAPER_OPTIONS,
+];
+
+const CORE_FONT_OPTIONS: FontOptionEntry[] = [
   {
     id: 'sf-pro-style',
     label: 'San Francisco Pro',
@@ -430,6 +494,11 @@ export const FONT_OPTIONS: Array<{
     ttfFilename: 'Plex-Mono-Regular.ttf',
     description: 'Crisp technical monospace designed for system telemetry and logs.',
   },
+];
+
+export const FONT_OPTIONS: FontOptionEntry[] = [
+  ...CORE_FONT_OPTIONS,
+  ...LIBRARY_FONT_OPTIONS,
 ];
 
 export const ICON_PACK_OPTIONS: Array<{

@@ -116,9 +116,14 @@ fun main(args: Array<String>) {
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
+        // First launch (or a new library version): install the themes bundled inside the app.
+        val seeded = withContext(Dispatchers.IO) { runCatching { DesktopBundledLibrary.seedIfNeeded(library, dataDir) } }
         themes.clear()
         themes.addAll(withContext(Dispatchers.IO) { library.listInstalled() })
         selectedThemeId.value = themes.firstOrNull()?.id
+        seeded.getOrNull()?.takeIf { it.installed > 0 }?.let {
+            status.value = "Installed ${it.installed} themes from the built-in library."
+        }
         profiles.clear()
         profiles.addAll(withContext(Dispatchers.IO) { profileStore.list() })
         autoSaveEnabled.value = withContext(Dispatchers.IO) { autoSaveSettings.isEnabled() }
