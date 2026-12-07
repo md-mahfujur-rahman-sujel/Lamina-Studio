@@ -51,6 +51,7 @@ async function main() {
 
   const indexes = { android: [], desktop: [] };
   const sizes = { android: 0, desktop: 0 };
+  const fontLabels = {};
   let skipped = 0;
 
   for (const preset of LIBRARY_PRESETS) {
@@ -62,6 +63,7 @@ async function main() {
       skipped++;
       continue;
     }
+    fontLabels[font.id] = font.label;
     const [portrait, wide, fontBytes] = await Promise.all([
       readPublic(wallpaper.url),
       readPublic(wallpaper.wideUrl),
@@ -109,8 +111,12 @@ async function main() {
       path.join(target.dir, 'index.json'),
       JSON.stringify({ libraryVersion, generatedAt: new Date().toISOString(), themes }, null, 2)
     );
+    // Lets the Windows preview show real font names instead of ids like lib-font-audiowide.
+    if (target.name === 'desktop') {
+      await writeFile(path.join(target.dir, 'font-labels.json'), JSON.stringify(fontLabels, null, 2));
+    }
     // Remove ZIPs left over from earlier runs.
-    const keep = new Set(themes.map((t) => t.file).concat('index.json'));
+    const keep = new Set(themes.map((t) => t.file).concat('index.json', 'font-labels.json'));
     for (const name of await readdir(target.dir)) {
       if (!keep.has(name)) await rm(path.join(target.dir, name), { force: true });
     }

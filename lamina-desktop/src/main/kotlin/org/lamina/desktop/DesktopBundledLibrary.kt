@@ -25,6 +25,26 @@ object DesktopBundledLibrary {
     private const val VERSION_FILE = "bundled-library.version"
     private val SAFE_RESOURCE_NAME = Regex("^[A-Za-z0-9._-]{3,120}\\.zip$")
 
+    /** Font ids ("lib-font-inter") mapped to display names, written by tools/library/build-packages.mjs. */
+    private val fontLabels: Map<String, String> by lazy {
+        runCatching {
+            val text = DesktopBundledLibrary::class.java.classLoader
+                .getResourceAsStream("library/font-labels.json")
+                ?.use { it.readBytes().toString(Charsets.UTF_8) }
+            if (text == null) emptyMap() else Json.parseToJsonElement(text).jsonObject.mapValues { it.value.jsonPrimitive.content }
+        }.getOrDefault(emptyMap())
+    }
+
+    /** A readable font name for the preview: the bundled label when known, otherwise a tidied id. */
+    fun fontLabel(fontId: String?): String {
+        if (fontId.isNullOrBlank()) return "unspecified"
+        fontLabels[fontId]?.let { return it }
+        return fontId.removePrefix("lib-font-")
+            .split('-', '_')
+            .filter { it.isNotEmpty() }
+            .joinToString(" ") { part -> part.replaceFirstChar { it.uppercase() } }
+    }
+
     fun seedIfNeeded(
         library: ThemePackageLibrary,
         dataDir: File,

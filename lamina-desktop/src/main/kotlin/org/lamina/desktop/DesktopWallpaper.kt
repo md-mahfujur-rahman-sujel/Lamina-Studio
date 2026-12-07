@@ -50,14 +50,21 @@ class DesktopWallpaperService(
         val capability = adapter.capability()
         if (!capability.supported) return Result.failure(UnsupportedOperationException(capability.message))
         val previousSnapshot = adapter.captureCurrentWallpaper()
-            ?: return Result.failure(IllegalStateException("Could not read the current wallpaper; Lamina left it unchanged."))
+            ?: return Result.failure(
+                IllegalStateException(
+                    "Could not read the current wallpaper (solid color or unavailable file), so Lamina left it unchanged. " +
+                        "Set any picture as your wallpaper in Windows Settings once, then try again.",
+                ),
+            )
         val previous = File(previousSnapshot.imagePath)
         if (!previous.isFile) return Result.failure(IllegalStateException("Current wallpaper backup source is unavailable; Lamina left it unchanged."))
         if (!backupDirectory.mkdirs() && !backupDirectory.isDirectory) {
             return Result.failure(IllegalStateException("Could not create wallpaper recovery storage."))
         }
         runCatching { onBeforeReplace(previous) }
-        val backupFile = File(backupDirectory, "previous-wallpaper.${previous.extension.ifBlank { "img" }}")
+        // Windows' own copy (TranscodedWallpaper) has no extension, so detect the real type from its header.
+        val backupExtension = previous.extension.lowercase().ifBlank { sniffImageExtension(previous) ?: "img" }
+        val backupFile = File(backupDirectory, "previous-wallpaper.$backupExtension")
         runCatching { Files.copy(previous.toPath(), backupFile.toPath(), StandardCopyOption.REPLACE_EXISTING) }
             .getOrElse { return Result.failure(IllegalStateException("Could not back up the current wallpaper: ${it.message}")) }
         val applyFailure = adapter.applyWallpaper(image).exceptionOrNull()
@@ -109,9 +116,16 @@ private class WindowsWallpaperAdapter : DesktopWallpaperAdapter {
     override fun capability() = DesktopCapability(true, "Windows desktop wallpaper is available through the Windows user API.")
 
     override fun captureCurrentWallpaper(): DesktopWallpaperSnapshot? = runCatching {
-        val buffer = Memory(32_768)
-        check(User32.INSTANCE.SystemParametersInfoW(SPI_GETDESKWALLPAPER, buffer.size().toInt() / 2, buffer, 0))
-        buffer.getWideString(0).takeIf(String::isNotBlank)?.let(::DesktopWallpaperSnapshot)
+        val reported = runCatching {
+            val buffer = Memory(32_768)
+            check(User32.INSTANCE.SystemParametersInfoW(SPI_GETDESKWALLPAPER, buffer.size().toInt() / 2, buffer, 0))
+            buffer.getWideString(0).trim().takeIf(String::isNotEmpty)
+        }.getOrNull()
+        // The reported path can be empty or stale (slideshow, Spotlight, theme, moved file). Windows also keeps
+        // the image it is drawing in its Themes folder, so fall back to that before giving up.
+        windowsWallpaperCandidates(reported, System.getenv("APPDATA"))
+            .firstOrNull { it.isFile && it.length() > 0 }
+            ?.let { DesktopWallpaperSnapshot(it.absolutePath) }
     }.getOrNull()
 
     override fun applyWallpaper(image: File): Result<Unit> = runCatching {
@@ -339,6 +353,37 @@ internal object SystemDesktopCommandRunner : DesktopCommandRunner {
     if (process.exitValue() == 0) output else null
     }.getOrNull()
 }
+
+/**
+ * Places where Windows may hold the wallpaper it is showing, best first: the path it reports, the image it
+ * is actually drawing (TranscodedWallpaper), then recent cached copies. Entries may not exist; callers check.
+ */
+internal fun windowsWallpaperCandidates(reportedPath: String?, appData: String?): List<File> = buildList {
+    reportedPath?.takeIf { it.isNotBlank() }?.let { add(File(it)) }
+    if (!appData.isNullOrBlank()) {
+        val themes = File(appData, "Microsoft/Windows/Themes")
+        add(File(themes, "TranscodedWallpaper"))
+        File(themes, "CachedFiles")
+            .listFiles(java.io.FileFilter { it.isFile })
+            ?.sortedByDescending { it.lastModified() }
+            ?.let(::addAll)
+    }
+}
+
+/** Detects an image type from its first bytes, for files that have no extension. */
+internal fun sniffImageExtension(file: File): String? = runCatching {
+    val head = ByteArray(12)
+    val read = file.inputStream().use { it.read(head) }
+    when {
+        read >= 3 && head[0] == 0xFF.toByte() && head[1] == 0xD8.toByte() && head[2] == 0xFF.toByte() -> "jpg"
+        read >= 4 && head[0] == 0x89.toByte() && head[1] == 'P'.code.toByte() &&
+            head[2] == 'N'.code.toByte() && head[3] == 'G'.code.toByte() -> "png"
+        read >= 12 && String(head, 0, 4, Charsets.US_ASCII) == "RIFF" &&
+            String(head, 8, 4, Charsets.US_ASCII) == "WEBP" -> "webp"
+        read >= 2 && head[0] == 'B'.code.toByte() && head[1] == 'M'.code.toByte() -> "bmp"
+        else -> null
+    }
+}.getOrNull()
 
 private fun runCommand(vararg command: String): String? = SystemDesktopCommandRunner.run(command.toList())
 

@@ -6,10 +6,12 @@ Lamina Studio is the existing React, TypeScript, and Vite theme authoring app in
 
 | Platform | Download | File to choose |
 |---|---|---|
-| Android | [**Download APK**](https://github.com/md-mahfujur-rahman-sujel/Lamina-Studio/releases) | `app-debug.apk` |
-| Windows | [**Download installer**](https://github.com/md-mahfujur-rahman-sujel/Lamina-Studio/releases) | The Lamina Desktop `.msi` file |
+| Android | [**Download APK**](https://github.com/md-mahfujur-rahman-sujel/Lamina-Studio/releases/latest/download/app-debug.apk) | `app-debug.apk` |
+| Windows | [**Download installer**](https://github.com/md-mahfujur-rahman-sujel/Lamina-Studio/releases/latest/download/Lamina-Desktop.msi) | `Lamina-Desktop.msi` |
 
-Open the release you want and select the file under **Assets**. If a file is not listed there, it has not been published yet.
+These links always point to the newest published release. If a link shows a 404 error, that release has not been published yet; you can browse every version on the [Releases page](https://github.com/md-mahfujur-rahman-sujel/Lamina-Studio/releases).
+
+Both apps include a built-in library of 30 ready-made themes, installed on first launch. Each theme uses open-licensed artwork (CC0, public domain) and an open-licensed font (SIL OFL); credits are in [`public/library/NOTICES.md`](public/library/NOTICES.md).
 
 These are test builds. The APK is a debug build, and physical-device testing and release signing are not complete. The Windows installer has not been manually installed and tested. See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for details.
 
@@ -35,6 +37,15 @@ Available checks:
 npm test
 npm run lint
 npm run build
+```
+
+### Open-license library
+
+Studio's **Free Library** tab offers 80 fonts, 150 wallpapers and 30 themes. To rebuild it and the theme packages that ship inside the Android and Windows apps, see [`tools/library/README.md`](tools/library/README.md):
+
+```powershell
+npm run library:fetch
+npm run library:packages
 ```
 
 ## Lamina Android

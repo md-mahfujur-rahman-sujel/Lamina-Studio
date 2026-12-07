@@ -505,7 +505,11 @@ fun main(args: Array<String>) {
                                     Column(Modifier.weight(1f)) {
                                         Text(theme.name, style = MaterialTheme.typography.titleMedium)
                                         Text("${theme.category} · v${theme.version}", style = MaterialTheme.typography.bodySmall)
-                                        Text("${theme.id} · package ${theme.packageDirectory.name}", style = MaterialTheme.typography.labelSmall)
+                                        val packageName = theme.packageDirectory.name
+                                        Text(
+                                            if (packageName == theme.id) theme.id else "${theme.id} · package $packageName",
+                                            style = MaterialTheme.typography.labelSmall,
+                                        )
                                     }
                                     if (selected) Text("Selected", style = MaterialTheme.typography.labelMedium)
                                 }
@@ -535,7 +539,7 @@ fun main(args: Array<String>) {
                                             style = MaterialTheme.typography.bodySmall,
                                         )
                                         Text(
-                                            "Font ${preview.fontFamily ?: "unspecified"} · ${preview.iconPackStyle ?: "no icon pack"} (${preview.iconCount} icons)",
+                                            "Font ${DesktopBundledLibrary.fontLabel(preview.fontFamily)} · ${preview.iconPackStyle ?: "no icon pack"} (${preview.iconCount} icons)",
                                             style = MaterialTheme.typography.bodySmall,
                                         )
                                         Text("Metadata preview. Profile activation applies wallpapers and a supported GNOME app color preference.", style = MaterialTheme.typography.labelSmall)
@@ -543,7 +547,8 @@ fun main(args: Array<String>) {
                                 }
                             }
                         }
-                        Card(Modifier.fillMaxWidth().laminaAppear(80)) {
+                        // Shortcut icons only exist on Linux, so the card is hidden on Windows.
+                        if (shortcutIconCapability.supported) Card(Modifier.fillMaxWidth().laminaAppear(80)) {
                             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Linux application shortcut icon", style = MaterialTheme.typography.titleSmall)
                                 Text(
